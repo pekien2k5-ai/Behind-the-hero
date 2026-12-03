@@ -54,10 +54,10 @@ namespace BTH.Game
                     {
                         for (int x = 0; x < sz; x++)
                         {
-                            bool border = x < 4 || x >= sz - 4 || y < 4 || y >= sz - 4;
+                            bool border = x == 0 || x == sz - 1 || y == 0 || y == sz - 1;
                             pixels[y * sz + x] = border
                                 ? new Color(1f, 1f, 1f, 0.95f)
-                                : new Color(1f, 1f, 1f, 0.28f);
+                                : new Color(1f, 1f, 1f, 0.10f);
                         }
                     }
                     tex.SetPixels(pixels);
@@ -143,6 +143,23 @@ namespace BTH.Game
 
         public static Sprite GetTerrainSprite(TerrainId terrain, string stageId, int x, int y)
         {
+            int stage = StageIndex(stageId);
+            int index;
+            switch (terrain.Value)
+            {
+                case "wall": index = stage; break;
+                case "pit": index = 5; break;
+                case "chest": index = 6; break;
+                case "cracked": index = 7; break;
+                case "lava": index = 13; break;
+                case "poison": index = 14; break;
+                case "spike-trap": index = 15; break;
+                default: index = 8 + stage; break;
+            }
+
+            var themedSprite = GetAtlasSprite("terrain_atlas", 4, 4, index);
+            if (themedSprite != null) return themedSprite;
+
             string key = ResolveTileKey(terrain, stageId, x, y);
             if (TileSprites.TryGetValue(key, out var sp) && sp != null)
             {
@@ -164,6 +181,41 @@ namespace BTH.Game
             sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), tex.width);
             TileSprites[key] = sp;
             return sp;
+        }
+
+        public static Sprite GetEnvironmentSprite(string stageId)
+        {
+            return GetAtlasSprite("board_environments", 3, 2, StageIndex(stageId));
+        }
+
+        private static Sprite GetAtlasSprite(string atlas, int columns, int rows, int index)
+        {
+            string key = atlas + "/" + index;
+            if (TileSprites.TryGetValue(key, out var sprite) && sprite != null) return sprite;
+
+            var texture = Resources.Load<Texture2D>("Art/Environments/" + atlas);
+            if (texture == null) return null;
+
+            texture.filterMode = FilterMode.Point;
+            texture.wrapMode = TextureWrapMode.Clamp;
+            int width = texture.width / columns;
+            int height = texture.height / rows;
+            var rect = new Rect((index % columns) * width, (rows - 1 - index / columns) * height, width, height);
+            sprite = Sprite.Create(texture, rect, new Vector2(0.5f, 0.5f), width);
+            TileSprites[key] = sprite;
+            return sprite;
+        }
+
+        private static int StageIndex(string stageId)
+        {
+            switch (stageId)
+            {
+                case "stage-2": return 1;
+                case "stage-3": return 2;
+                case "stage-4": return 3;
+                case "stage-5": return 4;
+                default: return 0;
+            }
         }
 
         private static string ResolveTileKey(TerrainId terrain, string stageId, int x, int y)

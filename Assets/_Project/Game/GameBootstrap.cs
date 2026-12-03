@@ -56,8 +56,10 @@ namespace BTH.Game
         private IActionValidator _validator;
         private VfxPopupManager _vfxManager;
         private readonly CutsceneController _cutscene = new CutsceneController();
+        private readonly MainMenuView _mainMenu = new MainMenuView();
 
         private Transform _boardRoot;
+        private StageEnvironmentView _environment;
         private Transform _unitRoot;
         private readonly Dictionary<GridCoord, SpriteRenderer> _tileRenderers = new Dictionary<GridCoord, SpriteRenderer>();
         private readonly Dictionary<GridCoord, SpriteRenderer> _overlayRenderers = new Dictionary<GridCoord, SpriteRenderer>();
@@ -117,8 +119,6 @@ namespace BTH.Game
         private GUIStyle _boldLabelStyle;
         private GUIStyle _centerBoldStyle;
         private GUIStyle _dialogueTextStyle;
-        private GUIStyle _titleStyle;
-        private GUIStyle _subtitleStyle;
         private GUIStyle _phase2BannerStyle;
         private GUIStyle _popupStyle;
         private GUIStyle _btnStyle;
@@ -226,6 +226,7 @@ namespace BTH.Game
 
         public void EnterMainMenu()
         {
+            _menuAnimTime = 0f;
             _isPaused = false;
             _lastNewlyRevealedBossSkillId = null;
             CloseAllModals();
@@ -752,9 +753,14 @@ namespace BTH.Game
 
             float boardCenterX = (w - 1) * 0.5f;
             float boardCenterY = (h - 1) * 0.5f;
-            _camBasePos = new Vector3(boardCenterX - 1.35f, boardCenterY + 0.15f, -10f);
+            _mainCam.rect = new Rect(280f / UiW, 0f, (UiW - 280f) / UiW, (UiH - 96f) / UiH);
+            _camBasePos = new Vector3(boardCenterX, boardCenterY + 0.15f, -10f);
             _mainCam.transform.position = _camBasePos;
-            _mainCam.orthographicSize = Mathf.Max(5.2f, h * 0.60f);
+            _mainCam.orthographicSize = Mathf.Max(5.9f, h * 0.76f);
+
+            _environment = _boardRoot.gameObject.AddComponent<StageEnvironmentView>();
+            _environment.Initialize(_currentStageId, w, h);
+            _mainCam.backgroundColor = _environment.BackdropColor;
 
             for (int y = 0; y < h; y++)
             {
@@ -773,7 +779,7 @@ namespace BTH.Game
                     var ovGo = new GameObject("Overlay");
                     ovGo.transform.SetParent(tileGo.transform, false);
                     ovGo.transform.localPosition = new Vector3(0f, 0f, -0.05f);
-                    ovGo.transform.localScale = Vector3.one * 0.96f;
+                    ovGo.transform.localScale = Vector3.one;
                     var ovSr = ovGo.AddComponent<SpriteRenderer>();
                     ovSr.sprite = ArtCatalog.BorderedTileSprite;
                     ovSr.sortingOrder = 5;
@@ -811,6 +817,7 @@ namespace BTH.Game
         {
             if (!_tileRenderers.TryGetValue(coord, out var sr) || sr == null) return;
             var cell = _session.State.Grid.Get(coord);
+            sr.enabled = cell.Terrain != TerrainId.Floor || _environment == null || !_environment.HasBackdrop;
             sr.sprite = ArtCatalog.GetTerrainSprite(cell.Terrain, _currentStageId, coord.X, coord.Y);
             sr.color = cell.IsLocked ? new Color(0.5f, 0.25f, 0.25f, 1f) : Color.white;
         }
@@ -1277,7 +1284,7 @@ namespace BTH.Game
                 else
                 {
                     sr.color = _options.ShowGridOverlay
-                        ? new Color(0.22f, 0.45f, 0.78f, 0.22f)
+                        ? new Color(0.78f, 0.82f, 0.78f, 0.35f)
                         : new Color(0f, 0f, 0f, 0f);
                 }
             }
@@ -1351,22 +1358,6 @@ namespace BTH.Game
                 wordWrap = true
             };
             _dialogueTextStyle.normal.textColor = new Color(0.95f, 0.94f, 0.90f);
-
-            _titleStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 46,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter
-            };
-            _titleStyle.normal.textColor = new Color(0.94f, 0.80f, 0.38f);
-
-            _subtitleStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 15,
-                fontStyle = FontStyle.Italic,
-                alignment = TextAnchor.MiddleCenter
-            };
-            _subtitleStyle.normal.textColor = new Color(0.82f, 0.85f, 0.94f);
 
             _phase2BannerStyle = new GUIStyle(_headerStyle)
             {
@@ -1451,6 +1442,10 @@ namespace BTH.Game
 
             if (_screenState == AppScreenState.MainMenu)
             {
+                float menuScale = Mathf.Min(Screen.width / UiW, Screen.height / UiH);
+                var menuOrigin = new Vector3((Screen.width - UiW * menuScale) * 0.5f,
+                    (Screen.height - UiH * menuScale) * 0.5f, 0f);
+                GUI.matrix = Matrix4x4.TRS(menuOrigin, Quaternion.identity, Vector3.one * menuScale);
                 bool menuSubModal = _showStageSelectModal || _showLearnedSkillsModal || _showSettingsModal ||
                                     _showLoreModal || _showTutorialModal || _showCreditsModal;
                 GUI.enabled = wasEnabled && !menuSubModal;
@@ -1541,108 +1536,59 @@ namespace BTH.Game
 
         private void DrawMainMenuScreen()
         {
-            var bgTex = ArtCatalog.GetBackground("bg_mausoleum");
-            float drift = Mathf.Sin(_menuAnimTime * 0.25f) * 12f;
-            GUI.DrawTexture(new Rect(-16f + drift, -8f, UiW + 32f, UiH + 16f), bgTex, ScaleMode.StretchToFill);
-            DrawRect(new Rect(0, 0, UiW, UiH), new Color(0.03f, 0.03f, 0.07f, 0.62f));
-
-            for (int i = 0; i < 16; i++)
-            {
-                float px = ((i * 89f + _menuAnimTime * (15f + (i % 4) * 6f)) % (UiW + 30f)) - 15f;
-                float py = UiH - ((i * 53f + _menuAnimTime * (20f + (i % 3) * 9f)) % UiH);
-                Color c = (i % 2 == 0)
-                    ? new Color(0.90f, 0.76f, 0.35f, 0.35f)
-                    : new Color(0.55f, 0.35f, 0.85f, 0.38f);
-                DrawRect(new Rect(px, py, 4, 4), c);
-            }
-
-            int animFrame = Mathf.FloorToInt(_menuAnimTime * 5.5f) % 4;
-            var wFrames = ArtCatalog.GetUnitAnimFrames(UnitCatalog.WandererId, UnitAnimState.Idle);
-            var eFrames = ArtCatalog.GetUnitAnimFrames(UnitCatalog.EosphorosId, UnitAnimState.Idle);
-            float bobL = Mathf.Sin(_menuAnimTime * 2.2f) * 4f;
-            float bobR = Mathf.Sin(_menuAnimTime * 2.2f + 1.2f) * 4f;
-
-            DrawSpriteOnGui(new Rect(85, 290 + bobL, 260, 260), wFrames[animFrame % wFrames.Length], flipX: false);
-            DrawSpriteOnGui(new Rect(UiW - 345, 290 + bobR, 260, 260), eFrames[animFrame % eFrames.Length], flipX: true);
-
-            DrawRect(new Rect(280, 40, 720, 4), new Color(0.90f, 0.76f, 0.35f, 0.85f));
-            GUI.Label(new Rect(180, 52, 920, 62), "BEHIND THE HERO", _titleStyle);
-            GUI.Label(new Rect(220, 114, 840, 28),
-                "Kẻ Lang Thang & Lời Nguyền Thời Gian — Chiến Thuật Giải Đố 1v1", _subtitleStyle);
-            DrawRect(new Rect(380, 148, 520, 2), new Color(0.55f, 0.36f, 0.84f, 0.75f));
-
-            float cardH = _hasActiveRun ? 458f : 408f;
-            Rect menuBox = new Rect(UiW * 0.5f - 220f, 174f, 440f, cardH);
-            GUI.Box(menuBox, GUIContent.none, _panelStyle);
-            DrawRect(new Rect(menuBox.x, menuBox.y, menuBox.width, 3), new Color(0.90f, 0.76f, 0.35f, 0.9f));
-
-            float y = menuBox.y + 18f;
-            float bw = menuBox.width - 44f;
-            float bx = menuBox.x + 22f;
+            _mainMenu.DrawBackdrop(_menuAnimTime);
+            const float x = 88f;
+            const float width = 360f;
+            float y = 337f;
 
             if (_hasActiveRun)
             {
-                if (GUI.Button(new Rect(bx, y, bw, 42), "▶  TIẾP TỤC HÀNH TRÌNH (CONTINUE)", _centerActiveBtnStyle))
+                if (_mainMenu.Button(new Rect(x, y, width, 44f), "Tiếp tục hành trình", "menu_continue", primary: true))
                 {
                     ResumeActiveRunFromMenu();
+                    return;
                 }
-                y += 50f;
+                y += 52f;
             }
 
-            if (GUI.Button(new Rect(bx, y, bw, 42),
-                _hasActiveRun ? "⚔  BẮT ĐẦU MỚI TỪ ĐẦU (NEW GAME)" : "▶  BẮT ĐẦU GAME (NEW GAME)",
-                _hasActiveRun ? _centerBtnStyle : _centerActiveBtnStyle))
+            string startLabel = _hasActiveRun ? "Hành trình mới" : "Bắt đầu hành trình";
+            if (_mainMenu.Button(new Rect(x, y, width, 44f), startLabel, "menu_new", primary: !_hasActiveRun))
             {
                 StartNewGame();
+                return;
             }
-            y += 50f;
+            y += 52f;
 
-            if (GUI.Button(new Rect(bx, y, bw, 38), "🗺  CHỌN ẢI CHIẾN ĐẤU (ẢI 1 – 5)", _centerBtnStyle))
+            if (_mainMenu.Button(new Rect(x, y, width, 44f), "Chọn ải", "menu_stages"))
             {
                 CloseAllModals();
                 _showStageSelectModal = true;
                 PlaySfx("ui_select");
             }
-            y += 46f;
+            y += 52f;
 
             int knownCount = _session?.Knowledge?.KnownBossSkillCount ?? 0;
-            if (GUI.Button(new Rect(bx, y, bw, 38), $"📖  CHIÊU ĐÃ HỌC ({knownCount})", _centerBtnStyle))
+            if (_mainMenu.Button(new Rect(x, y, width, 44f), $"Chiêu đã học ({knownCount})", "menu_codex"))
             {
                 ToggleLearnedSkillsModal();
             }
-            y += 46f;
+            y += 52f;
 
-            float halfW = (bw - 10f) * 0.5f;
-            if (GUI.Button(new Rect(bx, y, halfW, 38), "📜 CỐT TRUYỆN 3 HỒI", _centerBtnStyle))
-            {
-                ToggleLoreModal();
-            }
-            if (GUI.Button(new Rect(bx + halfW + 10f, y, halfW, 38), "❓ HƯỚNG DẪN CHƠI", _centerBtnStyle))
-            {
-                ToggleTutorialModal();
-            }
-            y += 46f;
-
-            if (GUI.Button(new Rect(bx, y, bw, 38), "⚙  CÀI ĐẶT (SETTINGS)", _centerBtnStyle))
+            if (_mainMenu.Button(new Rect(x, y, width, 44f), "Cài đặt", "menu_settings"))
             {
                 CloseAllModals();
                 _showSettingsModal = true;
                 PlaySfx("ui_select");
             }
-            y += 46f;
 
-            if (GUI.Button(new Rect(bx, y, halfW, 36), "★ CREDITS", _centerBtnStyle))
-            {
+            if (_mainMenu.Button(new Rect(x, 604f, 100f, 30f), "Cốt truyện", "menu_lore", compact: true))
+                ToggleLoreModal();
+            if (_mainMenu.Button(new Rect(x + 114f, 604f, 100f, 30f), "Hướng dẫn", "menu_help", compact: true))
+                ToggleTutorialModal();
+            if (_mainMenu.Button(new Rect(x + 228f, 604f, 126f, 30f), "Nhóm thực hiện", "menu_credits", compact: true))
                 ToggleCreditsModal();
-            }
-            if (GUI.Button(new Rect(bx + halfW + 10f, y, halfW, 36), "✕ THOÁT GAME", _centerBtnStyle))
-            {
+            if (_mainMenu.Button(new Rect(x, 643f, 126f, 30f), "Thoát game", "menu_quit", compact: true))
                 QuitGame();
-            }
-
-            GUI.Label(new Rect(0, UiH - 36, UiW, 24),
-                "Phase 1: Giải đố ô lưới & Né Telegraph  ·  Phase 2: Đấu Kỹ Clash 1v1  ·  [ESC] Tạm dừng",
-                _subtitleStyle);
         }
 
         private void DrawStageSelectModal()
@@ -2810,6 +2756,7 @@ namespace BTH.Game
         private void OnDestroy()
         {
             Time.timeScale = 1f;
+            _mainMenu.Release();
             UnsubscribeAll();
         }
     }

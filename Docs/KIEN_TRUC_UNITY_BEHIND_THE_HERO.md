@@ -1,5 +1,7 @@
 # BEHIND THE HERO — Kiến trúc mã nguồn Unity (v2.0)
 
+> **Cập nhật giao diện 2026-12-04:** bổ sung `MainMenuView` (trình bày menu IMGUI), `MenuFrameArt` (texture khung đồng cổ) và `StageEnvironmentView` (môi trường theo ải) trong `BTH.Game`. `GameBootstrap` điều phối các lệnh menu và đặt ma trận co giãn UI giữ tỷ lệ. Tiêu đề/phụ đề dùng chung tâm khung. Chi tiết tại [ghi chú giao diện](GHI_CHU_CHINH_SUA_GIAO_DIEN.md) và [báo cáo CV3](BAO_CAO_CV3_NGUYEN_XUAN_LANG.md). Đợt này đã kiểm tra biên dịch và dựng xem trước bố cục; Play Mode của giao diện mới cần xác minh trực tiếp. Các kết quả kiểm thử có ngày cũ bên dưới thuộc đợt triển khai tương ứng.
+
 > Tài liệu kiến trúc & phân rã tính năng, dựng từ thiết kế game trong `65CNTT_Nhom10_Tai_lieu_thiet_ke.docx`
 > (Nhóm 10 – 65CNTT: Ngô Quý Kiên, Nguyễn Tuấn Kiệt, Nguyễn Xuân Lăng, Phạm Thị Huyền Linh).
 >
@@ -189,7 +191,7 @@ Assets/_Project/
 │   ├── Stages/         # StageCatalog (5 ải màn chơi + gợi ý giải đố)
 │   ├── Duels/          # DuelCatalog (5 ClashDefinition + 5 DuelDefinition)
 │   └── Dialogues/      # DialogueCatalog (3 hồi cốt truyện + thoại 5 ải + 2 Ending A/B)
-├── Game/               # BTH.Game — GameBootstrap, ArtCatalog, UnitSpriteAnimator, VfxPopupManager, AudioCatalog
+├── Game/               # BTH.Game — GameBootstrap, MainMenuView, MenuFrameArt, StageEnvironmentView, ArtCatalog, hoạt ảnh/VFX/audio
 ├── UI/                 # BTH.UI — HudSpecPresenter (bảng màu Dark Fantasy & trình bày giao diện)
 ├── Editor/             # BTH.Editor — ArtImportPostprocessor (tự động cấu hình Pixel Art & menu chạy nhanh)
 └── Art/                # Spritesheets (9 unit × 4 trạng thái), Tilesets (25 tile + atlas), VFX (12 strip), Portraits (7), Backgrounds (5)
@@ -246,10 +248,10 @@ Trạng thái cột **Core**: ✅ = đã có + test; ⬜ = chưa. Content/Unity/
 | F12 | Cốt truyện, hội thoại, 2 kết thúc | `DialogueNode`, `DialogueGraph`, `DialogueRunner` | `DialogueRunner` | `DialogueCatalog`, `GameBootstrap.DrawDialogueOverlay` | ✅ |
 | F13 | HUD & bảng lệnh | chỉ event | — | `GameBootstrap.DrawLeftHudPanel`, `HudSpecPresenter` | ✅ |
 | F14 | Clash/Duel UI | `ClashPrediction`, `ClashOption` | — | `GameBootstrap.DrawDuelScreen` (3 thẻ + badge xanh/vàng/đỏ) | ✅ |
-| F15 | Menu & cài đặt | `GameOptionsModel` (Unity) | — | `GameBootstrap.DrawSettingsModal` (PlayerPrefs) | ✅ |
+| F15 | Menu & cài đặt | `GameOptionsModel` (Unity) | — | `GameBootstrap` điều phối; `MainMenuView` + `MenuFrameArt` vẽ menu IMGUI; `DrawSettingsModal` lưu PlayerPrefs | ✅ |
 | F16 | Âm thanh BGM/SFX | `IAudioService` (Unity) | — | `AudioCatalog` (2 BGM + 14 SFX) | ✅ |
 | F17 | Điều khiển chuột + phím | Input System (Unity) | — | `GameBootstrap` (`[G/S/1/2/3/E/D/R/X/Space]` + chuột + A* path highlight) | ✅ |
-| F18 | Hình ảnh, hoạt ảnh, VFX | event | — | `ArtCatalog`, `UnitSpriteAnimator` (Idle/Walk/Attack/Death), `VfxPopupManager` | ✅ |
+| F18 | Hình ảnh, hoạt ảnh, VFX | event | — | `ArtCatalog`, `StageEnvironmentView` (nền/không khí theo ải), `UnitSpriteAnimator` (Idle/Walk/Attack/Death), `VfxPopupManager` | ✅ |
 | F19 | Lưu & tải | `GameOptionsModel` | — | `PlayerPrefs` (chỉ lưu cài đặt theo ADR-05) | ✅ |
 | F20 | Công cụ Editor & test | — | — | `ArtImportPostprocessor`, `Tools/slice_assets.py` | ✅ |
 | F21 | **Duel Phase 2 (đấu chiêu 1v1)** | `IClashDuel`, `DuelDefinition`, `DuelState`, `ClashMath` | `ClashDuel` | `DuelCatalog`, `GameBootstrap.DrawDuelScreen` | ✅ |

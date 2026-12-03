@@ -1,5 +1,7 @@
 # BÁO CÁO & ĐẶC TẢ THIẾT KẾ CÔNG VIỆC 3 (CV3) — DỰ ÁN "BEHIND THE HERO"
 
+> **Bổ sung 2026-12-04:** môi trường riêng cho từng ải (§3.1), menu fantasy và căn chỉnh title (§4.5), kết quả kiểm tra đợt giao diện (§6.1). Danh sách file và ghi chú bàn giao: [GHI_CHU_CHINH_SUA_GIAO_DIEN.md](GHI_CHU_CHINH_SUA_GIAO_DIEN.md).
+
 - **Họ và tên thành viên:** Nguyễn Xuân Lăng
 - **Mã sinh viên:** 2351060459
 - **Nhóm:** Nhóm 10 – Lớp 65CNTT
@@ -89,6 +91,22 @@ Mỗi màn chơi được chia làm **2 Pha tách biệt**:
 
 ---
 
+### 3.1 Môi trường hiển thị theo chủ đề từng ải — cập nhật 2026-12-04
+
+`StageEnvironmentView` dựng nền và các hạt không khí quanh bàn cờ. `ArtCatalog` chọn vùng ảnh trong `Resources/Art/Environments/board_environments.png` và tile trong `terrain_atlas.png` theo mã ải/loại địa hình. Các ô sàn thường nhường phần hiển thị cho nền môi trường khi tải được ảnh; địa hình tương tác, nhân vật và lớp đánh dấu vùng vẫn vẽ trên bàn cờ.
+
+| Ải | Hướng mỹ thuật môi trường |
+|---|---|
+| 1 — Tàn Tích Oakhaven | Đá cổ phủ rêu, cây và tán lá ở rìa trái, chuyển từ rừng vào khu tàn tích. |
+| 2 — Hầm Mộ Độc Khí | Kiến trúc hầm mộ, đá ẩm và tông xanh độc, hạt không khí xanh lục. |
+| 3 — Hành Lang Hư Không | Cầu đá, vực sâu, sắc tím lạnh và kiến trúc đổ vỡ. |
+| 4 — Đấu Trường Hỏa Ngục | Đá tối, kiến trúc ngục và dung nham đỏ cam, tàn lửa bay quanh rìa. |
+| 5 — Mật Thất Thánh Điện | Cột đá và kiến trúc thánh điện, ánh vàng trầm trên nền xám. |
+
+Camera dành vùng hiển thị bên phải HUD cho bàn cờ và phần cảnh bao quanh. Đường lưới dùng nét mảnh, lớp phủ nền dịu để địa hình và telegraph dễ đọc. Các mô tả mỹ thuật này áp dụng cho lớp hiển thị, còn cấu hình ô cờ lấy từ `StageCatalog`.
+
+---
+
 ## 4. Thiết kế Giao diện người dùng (UI / HUD / Đối thoại / Duel Screen)
 
 Hệ thống giao diện được thiết kế theo đúng bản mẫu `mockup_gameplay_grid.jpg` và bảng màu Dark Fantasy đã chốt (`#E5C158` Vàng Kim, `#2C4270` Xanh Lam Đậm, `#6B3BA7` Tím Thời Gian, `#8B1E1E` Đỏ Máu, `#3A3E45` Xám Đá):
@@ -133,6 +151,30 @@ Hệ thống giao diện được thiết kế theo đúng bản mẫu `mockup_g
 
 ---
 
+### 4.5 Menu chính fantasy — cập nhật 2026-12-04
+
+- **Cảnh nền:** `Assets/Resources/Art/Menu/title_sanctuary.png`, lối lên thánh điện trong rừng, người lữ hành nhỏ ở bên phải, ánh đèn/lửa ấm. Bên trái dùng lớp tối chuyển sắc để đọc chữ rõ.
+- **Title:** hai dòng `BEHIND` / `THE HERO` màu kem, font serif Georgia với danh sách dự phòng Baskerville/Times New Roman. Khung đồng cổ góc vát, viền kép và đồng hồ cát ở giữa phía trên.
+- **Căn chỉnh:** `MainMenuView.DrawTitle()` lấy vị trí chữ từ cùng `TitleBounds`; cả hai dòng và phụ đề căn giữa theo tâm khung. Phụ đề được nâng lên để có khoảng hở với viền dưới.
+- **Button:** tấm nền tối có độ nổi, góc vát, viền đồng và họa tiết kim cương ở hai đầu. Nút hành trình chính sáng hơn; hover/focus/nhấn có texture riêng. Kiểu nút được khai báo đầy đủ, gồm `scaledBackgrounds`, để kiểm soát nền hiển thị trên màn hình HiDPI.
+- **Chuyển động:** nền trôi chậm vài pixel và 6 đốm sáng nhỏ ở nửa phải. Khi đổi kích thước cửa sổ, ma trận UI dùng tỷ lệ đồng nhất; ảnh nền phủ kín phần màn hình còn dư.
+- **Điều phối:** `GameBootstrap.DrawMainMenuScreen()` gọi `MainMenuView`; các nút mở hành trình, chọn ải, chiêu đã học, cài đặt, cốt truyện, hướng dẫn, credits và thoát game.
+
+Thông số theo không gian thiết kế **1280×720** (được co giãn trong cửa sổ thực):
+
+| Thành phần | Thông số |
+|---|---|
+| Khung title | Vị trí `(66, 66)`, kích thước `536×250`, tâm ngang `334`. |
+| Vùng chữ title/phụ đề | Cùng rộng `480`, lề ngang `28` mỗi bên trong khung. |
+| `BEHIND` / `THE HERO` | Cỡ chữ `52` / `72`, căn giữa. |
+| Phụ đề | Cỡ chữ `14`, nghiêng, căn giữa; ô chữ cách đỉnh khung `189`. |
+| Nút chính | `360×44`, bước hàng `52` để có khoảng hở `8`. |
+| Nút phụ | Cao `30`, rộng `100` hoặc `126`. |
+
+`MenuFrameArt` sinh dữ liệu pixel cho khung; `MainMenuView` tạo texture một lần khi khởi tạo style và giải phóng cùng font động trong `Release()`. Không cần thêm ảnh khung/nút PNG.
+
+---
+
 ## 5. Khung Tích Hợp Cho Toàn Bộ 4 Thành Viên Nhóm 10 (CV1, CV2, CV3, CV4)
 
 Đối chiếu với tài liệu thiết kế `65CNTT_Nhom10_Tai_lieu_thiet_ke.docx`, mã nguồn đã được tổ chức thành 4 khung module rõ ràng tương ứng với bảng phân công công việc của cả 4 thành viên:
@@ -146,11 +188,25 @@ Hệ thống giao diện được thiết kế theo đúng bản mẫu `mockup_g
 
 ---
 
-## 6. Kiểm Thử & Debug Trên VS Code (81/81 Unit Test Xanh)
+## 6. Kiểm Thử & Debug Trên VS Code
+
+Các ca dưới đây mô tả bộ kiểm thử gameplay có sẵn. Kết quả kiểm tra của đợt giao diện mới được ghi riêng ở §6.1.
 
 Bộ kiểm thử tự động trong `Assets/Tests/ContentTests.cs` đã được cấu hình sẵn trong `.vscode/launch.json` và `.vscode/tasks.json` để chạy và debug trực tiếp trên VS Code:
 - **`AllArtAndAudioAssets_PhysicallyExistInUnityProject`**: Kiểm tra vật lý từng file PNG của 9 Spritesheets (`Idle/Walk/Attack/Death`), 12 dải VFX, bộ Tileset 8 loại địa hình + Atlas, 7 Portraits đối thoại và 5 Background Duel trong `Assets/Resources/Art/`.
 - **`TilesetBehaviors_ChestHealsPlayer_AndCrackedTileArmsCollapse`**: Kiểm tra cơ chế bước vào ô Rương Kho Báu hồi ngay `+4 HP` và bước vào ô Gạch Nứt kích hoạt đếm ngược sập sàn đúng GDD §3.2.2.
 - **`ArtAssetCatalog_SpritesheetsVfxTilesetsAndPalette_AreComplete`**: Kiểm tra đủ 4 trạng thái chuyển động, 12 VFX và 5 mã màu chuẩn GDD §6.1.
 - **`Stage1_CanBePlayedFromBoardToDuelVictory_WithoutUnity`**: Giả lập chơi trọn vẹn từ bàn cờ Phase 1 → kéo máu Boss `< 70%` → vào Duel Phase 2 → chọn thẻ chiêu Thắng Clash → Kết liễu tự động → `Victory`.
+
+### 6.1 Kiểm tra đợt giao diện 2026-12-04
+
+| Hạng mục | Kết quả / giới hạn |
+|---|---|
+| Biên dịch mã Core/Content/Game/UI với DLL Unity 6000.6.12f1 và Input System | Thành công, `0 Warning`, `0 Error`. |
+| Dựng xem trước menu bắt đầu mới và menu có hành trình tiếp tục | Đã soát bố cục từ asset nền, bộ sinh khung và tọa độ UI. |
+| Title sau căn chỉnh | Hai dòng và phụ đề dùng chung tâm khung, phụ đề có khoảng hở với viền dưới. |
+| Play Mode trực tiếp của bản giao diện mới | Cần kiểm tra trong Unity Editor; bản dựng xem trước chỉ dùng để soát bố cục. |
+| Unit test gameplay trong lượt căn chỉnh title | Không chạy lại; thay đổi của lượt này nằm ở trình bày menu và tài liệu. |
+
+Kiểm tra thủ công: Stop → chờ Unity biên dịch → Play; xem menu khi có/chưa có hành trình, đổi kích thước Game View và mở các cửa sổ chức năng từ menu.
 

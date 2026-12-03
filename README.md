@@ -4,15 +4,17 @@ Game chiến thuật theo lượt (turn-based tactics) 1v1 kết hợp giải đ
 
 Người chơi điều khiển **Wanderer (Kẻ Lang Thang)** qua 5 ải, mỗi ải đối đầu một Boss với cơ chế giải đố địa hình riêng ở **Phase 1 (Bàn cờ)** và bước vào màn đấu chiêu trực diện **Phase 2 (Duel Mode)** khi máu Boss xuống dưới 70%, kết hợp cơ chế **Tua ngược thời gian (Rewind)** khi gục ngã và **2 nhánh kết thúc (Ending A / Ending B)** ở cuối Ải 5.
 
+**Cập nhật giao diện 2026-12-04:** môi trường riêng cho 5 ải, menu thánh điện trong rừng, khung đồng cổ cho tiêu đề/nút và tiêu đề căn giữa khung. Chi tiết file đã sửa và kiểm tra: [ghi chú giao diện](Docs/GHI_CHU_CHINH_SUA_GIAO_DIEN.md).
+
 ## Trạng thái
 
 | Phần | Trạng thái |
 |---|---|
-| **Core (`BTH.Core`)** — luật chơi (C# thuần, không dùng `UnityEngine`) | ✅ 163 file, **98/98 unit test xanh** (`dotnet test` & Unity EditMode) |
+| **Core (`BTH.Core`)** — luật chơi (C# thuần, không dùng `UnityEngine`) | Có bộ unit test chạy bằng `dotnet test` và Unity EditMode. Xem kết quả thực tế trong lần chạy test tương ứng. |
 | **Content (`BTH.Content`)** — đơn vị, chiêu, AI, 8 địa hình, 5 màn, 5 Duel, thoại 3 hồi | ✅ 9 unit, 25 chiêu + behaviour (đã thống nhất `blade-guard`), 8 brain (hỗ trợ LOS & bảo toàn địa hình), 8 địa hình tương tác, 5 màn, 5 Duel cân bằng cả vòng lẻ & chẵn, 10 đồ thị thoại riêng |
-| **Unity (`BTH.Game` & `BTH.Editor`)** — Main Menu, Lore 3 Hồi, Hướng dẫn, Credits, Pause, Cutscene hoạt ảnh, bàn cờ Tileset, Spritesheet 4 trạng thái, VFX, Input, Audio | ✅ Đã hoàn thành (`GameBootstrap`, `CutsceneController`, `ArtCatalog`, `UnitSpriteAnimator`, `VfxPopupManager`, `AudioCatalog`) |
-| **UI (`BTH.UI`)** — Main Menu, Pause Menu, Sổ tay Chiêu đã học (`[K]`), HUD (Cooldown, AoE Cross preview, Combat Log), Cutscene nhân vật, Phase 2 Duel (`[H]` Gợi ý & Combo 3 hit), Cài đặt (Resolution/Fullscreen) | ✅ Đã hoàn thành + PlayMode Test (`GameFlowPlayModeTests`) |
-| **Art & Audio (`Assets/_Project/Art` & `Assets/Resources`)** — Spritesheets, Tileset, VFX, Portraits, BGM/SFX | ✅ 9 Spritesheets (`Idle/Walk/Attack/Death`), 25 Tiles + Atlas, 12 VFX strips, 7 Portraits, 5 Duel Backgrounds, 2 BGM + 14 SFX |
+| **Unity (`BTH.Game` & `BTH.Editor`)** — Menu, Cutscene, bàn cờ, Spritesheet, VFX, Input, Audio | Đã tích hợp `MainMenuView`, `MenuFrameArt`, `StageEnvironmentView` cùng các lớp hiển thị hiện có. Đợt giao diện mới đã biên dịch thành công; cần xác minh trực tiếp trong Play Mode. |
+| **UI (`BTH.UI` & lớp hiển thị `BTH.Game`)** — Menu, HUD, đối thoại, Duel, cài đặt | Menu dùng IMGUI với nền thánh điện, title căn giữa, nút viền góc vát và các trạng thái hover/nhấn. Có bộ `GameFlowPlayModeTests` cho luồng game. |
+| **Art & Audio (`Assets/_Project/Art` & `Assets/Resources`)** — Spritesheets, Tileset, VFX, Portraits, BGM/SFX | Bộ tài nguyên hiện có + atlas môi trường/địa hình riêng cho 5 ải và nền menu `title_sanctuary.png`. Khung menu được dựng thành texture khi khởi tạo. |
 
 ## Cấu trúc
 
@@ -20,6 +22,8 @@ Người chơi điều khiển **Wanderer (Kẻ Lang Thang)** qua 5 ải, mỗi 
 Assets/
   Resources/
     Art/           # Bộ ảnh PNG đã tách nền nạp tự động ở runtime (Spritesheets, Tilesets, VFX, Portraits, Backgrounds)
+      Environments/ # board_environments.png và terrain_atlas.png cho bàn cờ theo từng ải
+      Menu/         # title_sanctuary.png — nền menu rừng/thánh điện
     Audio/         # Nhạc nền BGM (forest_theme, boss_theme) và 14 hiệu ứng âm thanh SFX
   _Project/
     Core/          # BTH.Core — luật chơi, C# thuần, không tham chiếu UnityEngine
@@ -42,7 +46,7 @@ Assets/
     UI/            # BTH.UI — bảng màu Dark Fantasy & presenter giao diện
     Editor/        # BTH.Editor — cấu hình tự động Pixel Art & menu công cụ Unity Editor
     Art/           # Tài nguyên đồ họa gốc đã xử lý tách nền (Spritesheets, Tilesets, VFX, Portraits, Backgrounds)
-  Tests/           # BTH.Core.Tests (98 EditMode/dotnet tests) + PlayMode/ (GameFlowPlayModeTests)
+  Tests/           # BTH.Core.Tests (EditMode/dotnet) + PlayMode/ (GameFlowPlayModeTests)
 Tools/
   CoreTests/       # project dotnet để chạy test nhanh ngoài Unity (~90 ms)
   slice_assets.py  # script Python tách nền & chuẩn hóa Spritesheets, Tileset, VFX, Portraits, Backgrounds
@@ -53,17 +57,19 @@ Docs/
   QUYET_DINH.md                        # các quyết định thiết kế đã chốt
   KE_HOACH_HOAN_THANH_GAME.md          # tiến độ triển khai các pha P0–P6
   BAO_CAO_CV3_NGUYEN_XUAN_LANG.md      # báo cáo chi tiết Spritesheets, Tileset, 5 màn chơi & UI/HUD
+  GHI_CHU_CHINH_SUA_GIAO_DIEN.md      # thay đổi môi trường, menu, khung trang trí và kết quả kiểm tra
 ```
 
 Chi tiết kiến trúc: [Docs/KIEN_TRUC_UNITY_BEHIND_THE_HERO.md](Docs/KIEN_TRUC_UNITY_BEHIND_THE_HERO.md).
 Tra nhanh API: [Docs/CORE_API_TONG_HOP.md](Docs/CORE_API_TONG_HOP.md).
 Báo cáo Đồ họa, 5 Màn chơi & Giao diện: [Docs/BAO_CAO_CV3_NGUYEN_XUAN_LANG.md](Docs/BAO_CAO_CV3_NGUYEN_XUAN_LANG.md).
+Ghi chú chỉnh sửa giao diện: [Docs/GHI_CHU_CHINH_SUA_GIAO_DIEN.md](Docs/GHI_CHU_CHINH_SUA_GIAO_DIEN.md).
 
 ## Cách chơi trong Unity Editor
 
-1. Mở project bằng **Unity 6000.6.7f1** (mở `Assets/Scenes/SampleScene.unity`).
+1. Mở project bằng **Unity 6000.6.12f1**, theo `ProjectSettings/ProjectVersion.txt` (mở `Assets/Scenes/SampleScene.unity`).
 2. Bấm nút **Play (▶)** ở thanh công cụ phía trên (hoặc vào menu `Behind the Hero > 2. Chạy Game Ngay (Play Mode)`).
-3. `GameBootstrap` sẽ tự động khởi tạo bàn cờ, nhân vật, Boss, âm thanh và giao diện HUD:
+3. `GameBootstrap` mở menu chính. Chọn **Bắt đầu hành trình** hoặc **Chọn ải** để vào game; trong trận, lớp này khởi tạo bàn cờ, nhân vật, Boss, âm thanh và HUD:
    - **Phím tắt & Chuột:** `[G]` Di chuyển (`Move`), `[S]` Đánh thường (`Slash`), `[1]` Trảm Tốc (`Swift Slash`), `[2]` Bùng Nổ Hoại Tử (`Necrotic Burst`), `[E]` / `[3]` Bước Nhảy Thời Gian (`Temporal Step`), `[D]` Phòng thủ (`Guard`), `[R]` Tua ngược thời gian (`Rewind`), `[X]` Chơi lại màn (`Reset`), `[Space]` Kết thúc lượt / Tiếp tục hội thoại.
 
 ## Chạy test
@@ -77,10 +83,10 @@ dotnet test Tools/CoreTests/CoreTests.csproj
 Không có .NET SDK? Dùng bản Unity đang cài:
 
 ```powershell
-& "D:\Program Files\Unity\Hub\Editor\6000.6.7f1\Editor\Data\DotNetSdk\dotnet.exe" test Tools/CoreTests/CoreTests.csproj
+& "C:\Program Files\Unity\Hub\Editor\6000.6.12f1\Editor\Data\DotNetSdk\dotnet.exe" test Tools/CoreTests/CoreTests.csproj
 ```
 
-**Cách 2 — trong Unity:** mở project bằng Unity **6000.6.7f1**, vào `Window > General > Test Runner > EditMode > Run All` (**81/81 Passed**).
+**Cách 2 — trong Unity:** mở project bằng Unity **6000.6.12f1**, vào `Window > General > Test Runner > EditMode > Run All`. Xem số ca Passed/Failed trong kết quả lần chạy; chuyển sang tab PlayMode để chạy `GameFlowPlayModeTests`.
 
 ## Nguyên tắc
 
