@@ -68,7 +68,13 @@ namespace BTH.Core.Run
                         continue;
                     }
 
-                    throw new InvalidOperationException("Lựa chọn chưa mở khoá.");
+                    if (visible == index)
+                    {
+                        throw new InvalidOperationException("Lựa chọn chưa mở khoá.");
+                    }
+
+                    visible++;
+                    continue;
                 }
 
                 if (visible == index)

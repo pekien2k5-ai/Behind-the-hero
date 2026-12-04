@@ -4,7 +4,7 @@ using UnityEngine;
 namespace BTH.Game
 {
     /// <summary>Hoa văn đồng cổ cho menu, dựng một lần rồi dùng lại dưới dạng texture.</summary>
-    internal static class MenuFrameArt
+    public static class MenuFrameArt
     {
         public static Color32[] ButtonPixels(int width, int height, bool primary, bool highlighted, bool pressed, bool compact)
         {

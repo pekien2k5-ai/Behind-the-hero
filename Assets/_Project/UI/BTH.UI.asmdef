@@ -4,7 +4,10 @@
     "references": [
         "BTH.Core",
         "BTH.Content",
-        "BTH.Game"
+        "BTH.Game",
+        "UnityEngine.UI",
+        "Unity.TextMeshPro",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

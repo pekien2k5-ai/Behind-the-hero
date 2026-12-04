@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e6d105a9e1ce341468deae9b85819aae, type: 3}
+  m_Name: BthUiTheme
+  m_EditorClassIdentifier: BTH.UI::BTH.UI.BthUiTheme
+  TitleFont: {fileID: 11400000, guid: 1518ba0ad0dfd444ca42cbfacad59dfe, type: 2}
+  BodyFont: {fileID: 11400000, guid: d9a71b52a7e7e8e4ca5cc047a4bd25a2, type: 2}
+  BodyBoldFont: {fileID: 11400000, guid: cc2c1b746000bf147b12143faf9dbd7b, type: 2}
+  TitleFrame: {fileID: 21300000, guid: 05e0838b040a6f040a6880616273f072, type: 3}
+  PanelFrame: {fileID: 21300000, guid: 9574c10b71a4ed141bdb7fb0f8e4d27c, type: 3}
+  HudPanelFrame: {fileID: 21300000, guid: 4dc5296bbb5708a4f8e74bd1c0d39f8a, type: 3}
+  CardFrame: {fileID: 21300000, guid: 9397a8f0762cff84aa686c8c5de2773c, type: 3}
+  Crest: {fileID: 21300000, guid: bfb199b1c701f19479ded3e4107b7220, type: 3}
+  CheckOff: {fileID: 21300000, guid: 3b62e132657532143ba37135d72263ec, type: 3}
+  CheckOn: {fileID: 21300000, guid: e60d746876860b54e9b1ed7d101790d4, type: 3}
+  MenuShade: {fileID: 21300000, guid: 178abb1bd69d88e4387c4008e98bba63, type: 3}
+  WhitePixel: {fileID: 21300000, guid: 722b1fc629a7cdd41a029020ab0d2127, type: 3}
+  StandardIdle: {fileID: 21300000, guid: a7d47d018c4207f47b6d0586ff191c77, type: 3}
+  StandardHover: {fileID: 21300000, guid: 9da742ed45160504cbb1e98a10289554, type: 3}
+  StandardPressed: {fileID: 21300000, guid: f839526c16be7e94e98cd787c9ec1d3f, type: 3}
+  PrimaryIdle: {fileID: 21300000, guid: dd15a5c79959fd34ab24c79265d22329, type: 3}
+  PrimaryHover: {fileID: 21300000, guid: bde56d92a2503594691b5abb6b2ee522, type: 3}
+  PrimaryPressed: {fileID: 21300000, guid: 7465073b863bff4479944189dc400328, type: 3}
+  CompactIdle: {fileID: 21300000, guid: 6a029880f601d9a4d92c43f67ea87432, type: 3}
+  CompactHover: {fileID: 21300000, guid: ad8a4515781e7164c803ccbbb2169539, type: 3}
+  CompactPressed: {fileID: 21300000, guid: 115976667256f6e45add3a4ec054ae53, type: 3}
+  Gold: {r: 0.88, g: 0.76, b: 0.48, a: 1}
+  TitleSmall: {r: 0.92, g: 0.9, b: 0.8, a: 1}
+  TitleLarge: {r: 0.98, g: 0.95, b: 0.86, a: 1}
+  Subtitle: {r: 0.74, g: 0.78, b: 0.74, a: 1}
+  Credit: {r: 0.58, g: 0.64, b: 0.61, a: 1}
+  PrimaryText: {r: 0.98, g: 0.91, b: 0.72, a: 1}
+  SecondaryText: {r: 0.86, g: 0.87, b: 0.81, a: 1}
+  HoverText: {r: 1, g: 0.95, b: 0.8, a: 1}
+  PressedText: {r: 1, g: 1, b: 1, a: 1}
+  PlayerHealth: {r: 0.28, g: 0.48, b: 0.34, a: 1}
+  BossHealth: {r: 0.72, g: 0.26, b: 0.24, a: 1}

@@ -81,34 +81,26 @@ namespace BTH.Content.Dialogues
 
         private static DialogueSceneCue Oakhaven(params DialogueActorCue[] actors)
         {
-            var scene = Scene("Art/Backgrounds/bg_oakhaven_ruins", "Oakhaven · Tàn tích sau cuộc càn quét",
+            return Scene("Art/Backgrounds/bg_oakhaven_ruins", "Oakhaven · Tàn tích sau cuộc càn quét",
                 DialogueAtmosphere.Ash, actors);
-            scene.Props = new[] { "rubble_rocks", "pillar_broken", "torch_unlit" };
-            return scene;
         }
 
         private static DialogueSceneCue Refuge(params DialogueActorCue[] actors)
         {
-            var scene = Scene("Art/Backgrounds/bg_oakhaven_ruins", "Ven kinh đô · Nơi trú chân của người lưu lạc",
+            return Scene("Art/Backgrounds/bg_oakhaven_ruins", "Ven kinh đô · Nơi trú chân của người lưu lạc",
                 DialogueAtmosphere.Shadow, actors);
-            scene.Props = new[] { "wall_cracked", "rubble_rocks", "torch_unlit" };
-            return scene;
         }
 
         private static DialogueSceneCue Sanctuary(params DialogueActorCue[] actors)
         {
-            var scene = Scene("Art/Menu/title_sanctuary", "Thánh điện · Ánh hào quang của Dũng Giả",
+            return Scene("Art/Menu/title_sanctuary", "Thánh điện · Ánh hào quang của Dũng Giả",
                 DialogueAtmosphere.Holy, actors);
-            scene.Props = new[] { "pillar_intact", "stairs_up", "pillar_intact" };
-            return scene;
         }
 
         private static DialogueSceneCue Chamber(params DialogueActorCue[] actors)
         {
-            var scene = Scene("Art/Backgrounds/bg_mausoleum", "Dưới thánh điện · Mật thất không người chứng kiến",
+            return Scene("Art/Backgrounds/bg_mausoleum", "Dưới thánh điện · Mật thất không người chứng kiến",
                 DialogueAtmosphere.Shadow, actors);
-            scene.Props = new[] { "pillar_intact", "torch_lit", "pillar_intact" };
-            return scene;
         }
 
         private static DialogueSceneCue Stage1(string id, bool outro)
@@ -155,7 +147,6 @@ namespace BTH.Content.Dialogues
 
             var scene = Scene(background, location, DialogueAtmosphere.Poison,
                 Actor(Wanderer, 0.28f), Actor(UnitCatalog.PlagueWitchId, 0.72f, facingLeft: true));
-            scene.Props = new[] { "pillar_broken", "poison_puddle", "wall_moss" };
             return id == "s2_1" ? Effect(scene, "plague-storm", UnitCatalog.PlagueWitchId, "boss_attack") : scene;
         }
 
@@ -167,8 +158,7 @@ namespace BTH.Content.Dialogues
             {
                 var scene = Scene(background, location, DialogueAtmosphere.Void,
                     Actor(Wanderer, 0.32f), Actor(Eosphoros, id == "s3_end_3" ? 0.76f : 0.67f,
-                        DialoguePose.Weary, id != "s3_end_3"));
-                scene.Props = new[] { "pillar_broken", "pillar_intact", "rubble_rocks" };
+                        DialoguePose.Weary, true));
                 if (id == "s3_story_1")
                     return Effect(scene, "rewind", Wanderer, "transform_dark");
                 return scene;
@@ -186,7 +176,6 @@ namespace BTH.Content.Dialogues
                 Actor(Wanderer, 0.43f, outro ? DialoguePose.Attack : DialoguePose.Idle),
                 Actor(Eosphoros, 0.18f, DialoguePose.Weary),
                 Actor(Malkor, 0.77f, outro ? DialoguePose.Fallen : DialoguePose.Idle, true, 1.22f));
-            scene.Props = new[] { "torch_lit", "rubble_rocks", "torch_lit" };
             if (outro) return Effect(scene, "swift-slash", Malkor, "attack3", 0.12f);
             if (id == "s4_1")
             {
@@ -201,8 +190,8 @@ namespace BTH.Content.Dialogues
             if (!outro)
             {
                 if (id == "s5_story_1" || id == "s5_story_2")
-                    return Sanctuary(Actor(Eosphoros, 0.59f),
-                        Actor(Wanderer, 0.25f, DialoguePose.Weary));
+                    return Sanctuary(Actor(Wanderer, 0.34f, DialoguePose.Weary, false),
+                        Actor(Eosphoros, 0.66f, DialoguePose.Idle, true));
                 if (id == "s5_story_3")
                     return Chamber(Actor(Wanderer, 0.34f), Actor(Fallen, 0.69f, facingLeft: true));
                 var intro = Chamber(Actor(Wanderer, 0.31f), Actor(Fallen, 0.70f, facingLeft: true));
@@ -221,7 +210,7 @@ namespace BTH.Content.Dialogues
                     return Chamber(Actor(Wanderer, 0.39f, DialoguePose.Fallen),
                         Actor(Fallen, 0.68f, facingLeft: true));
                 case "ending_a_3":
-                    return Sanctuary(Actor(Eosphoros, 0.67f, DialoguePose.Walk));
+                    return Sanctuary(Actor(Eosphoros, 0.58f, DialoguePose.Walk, false));
                 case "ending_b_1":
                     return Effect(Chamber(Actor(Wanderer, 0.43f, DialoguePose.Attack),
                         Actor(Fallen, 0.61f, DialoguePose.Attack, true)),

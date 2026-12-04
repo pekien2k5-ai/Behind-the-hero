@@ -796,5 +796,24 @@ namespace BTH.Core.Tests
             Assert.That(endingB.Actors.Single().UnitId, Is.EqualTo(UnitCatalog.WandererId));
             Assert.That(endingB.VfxId, Is.Null);
         }
+
+        [Test]
+        public void DialogueRunner_Choose_AllowsUnlockedChoiceAfterLockedVisibleChoice()
+        {
+            var root = new DialogueNode("start", "NPC", "Chọn đường đi");
+            root.AddChoice("Bị khóa (vẫn hiện)", "locked", _ => false, hideWhenFalse: false);
+            root.AddChoice("Đã mở", "unlocked");
+            var graph = new DialogueGraph("start")
+                .Add(root)
+                .Add(new DialogueNode("locked", "NPC", "Không tới được"))
+                .Add(new DialogueNode("unlocked", "NPC", "Đi tiếp"));
+
+            var runner = new DialogueRunner(graph);
+            runner.Start();
+
+            Assert.Throws<System.InvalidOperationException>(() => runner.Choose(0));
+            runner.Choose(1);
+            Assert.That(runner.Current?.Id, Is.EqualTo("unlocked"));
+        }
     }
 }

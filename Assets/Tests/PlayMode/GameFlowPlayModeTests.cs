@@ -155,6 +155,45 @@ namespace BTH.PlayMode.Tests
             yield return CompleteEnding(1, StageResult.EndingB);
         }
 
+        [UnityTest]
+        public IEnumerator Stage5_EndingA_ReturnToMainMenu_HidesCutsceneAndShowsMainMenu()
+        {
+            yield return AssertEndingReturnToMainMenu(0, StageResult.EndingA);
+        }
+
+        [UnityTest]
+        public IEnumerator Stage5_EndingB_ReturnToMainMenu_HidesCutsceneAndShowsMainMenu()
+        {
+            yield return AssertEndingReturnToMainMenu(1, StageResult.EndingB);
+        }
+
+        private IEnumerator AssertEndingReturnToMainMenu(int choice, StageResult ending)
+        {
+            yield return CompleteEnding(choice, ending);
+            Assert.That(_boot.IsEndingBackdropActive, Is.True);
+
+            _boot.EnterMainMenu();
+            yield return null;
+
+            Assert.That(_boot.ScreenState, Is.EqualTo(AppScreenState.MainMenu));
+            Assert.That(_boot.IsEndingBackdropActive, Is.False);
+            Assert.That(_boot.CanShowStageResult, Is.False);
+            Assert.That(_boot.HasActiveRun, Is.False);
+            Assert.That(_boot.Cutscene.Scene, Is.Null);
+
+            var uiRoot = GameObject.Find("BTH_UIRoot");
+            if (uiRoot != null)
+            {
+                var mainMenu = uiRoot.transform.Find("ScreenLayer/MainMenuScreen");
+                var cutscene = uiRoot.transform.Find("CutsceneLayer/CutsceneScreen");
+                var resultModal = uiRoot.transform.Find("ModalLayer/ModalHost/StageResultModal");
+
+                if (mainMenu != null) Assert.That(mainMenu.gameObject.activeInHierarchy, Is.True);
+                if (cutscene != null) Assert.That(cutscene.gameObject.activeInHierarchy, Is.False);
+                if (resultModal != null) Assert.That(resultModal.gameObject.activeInHierarchy, Is.False);
+            }
+        }
+
         private IEnumerator CompleteEnding(int choice, StageResult ending)
         {
             _boot.LoadStage("stage-5", playIntro: false);
