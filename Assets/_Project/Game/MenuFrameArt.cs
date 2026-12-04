@@ -119,6 +119,68 @@ namespace BTH.Game
             return canvas.Pixels;
         }
 
+        public static Color32[] PanelPixels(int width, int height, bool card)
+            => BuildPanelPixels(width, height, card, true);
+
+        public static Color32[] HudPanelPixels(int width, int height)
+            => BuildPanelPixels(width, height, false, false);
+
+        private static Color32[] BuildPanelPixels(int width, int height, bool card, bool ornaments)
+        {
+            var canvas = new Canvas(width, height);
+            int cut = card ? 8 : 18;
+            var edge = card ? Ink(98, 99, 77, 155) : Ink(158, 135, 83, 230);
+            var light = card ? Ink(145, 137, 100, 100) : Ink(211, 185, 122, 165);
+            for (int y = 1; y < height - 1; y++)
+            {
+                for (int x = 1; x < width - 1; x++)
+                {
+                    if (!InsideCut(x, y, width, height, cut + 1)) continue;
+                    int shade = (height - y) * 5 / height;
+                    canvas.Put(x, y, card ? Ink(24 + shade, 32 + shade, 31 + shade, 247)
+                        : Ink(15 + shade, 23 + shade, 24 + shade, 252));
+                }
+            }
+            canvas.CutOutline(2, 2, width - 3, height - 3, cut, edge);
+            canvas.CutOutline(5, 5, width - 6, height - 6, cut - 2, Ink(73, 77, 59, 115));
+            canvas.Line(cut + 4, 3, width - cut - 5, 3, light);
+            if (!card && ornaments)
+            {
+                foreach (int x in new[] { 21, width - 22 })
+                    foreach (int y in new[] { 21, height - 22 })
+                        canvas.Diamond(x, y, 4, 4, light);
+            }
+            return canvas.Pixels;
+        }
+
+        public static Color32[] CrestPixels(int size)
+        {
+            var canvas = new Canvas(size, size);
+            int cx = size / 2, cy = size / 2;
+            var bronze = Ink(165, 143, 91, 210);
+            var light = Ink(223, 201, 143, 235);
+            canvas.Circle(cx, cy, 16, Ink(114, 116, 86, 150));
+            canvas.Line(cx - 7, cy - 10, cx + 7, cy - 10, light);
+            canvas.Line(cx - 7, cy + 10, cx + 7, cy + 10, light);
+            canvas.Line(cx - 6, cy - 7, cx + 6, cy + 7, bronze);
+            canvas.Line(cx + 6, cy - 7, cx - 6, cy + 7, bronze);
+            canvas.Diamond(cx, cy, 2, 3, light);
+            return canvas.Pixels;
+        }
+
+        public static Color32[] CheckPixels(bool value)
+        {
+            var canvas = new Canvas(28, 28);
+            var color = value ? Ink(222, 195, 127, 255) : Ink(117, 123, 98, 210);
+            canvas.CutOutline(3, 3, 24, 24, 4, color);
+            if (value)
+            {
+                canvas.Line(8, 13, 12, 18, color);
+                canvas.Line(12, 18, 20, 9, color);
+            }
+            return canvas.Pixels;
+        }
+
         private static bool InsideCut(int x, int y, int width, int height, int cut)
         {
             int edge = Math.Min(Math.Min(x, width - 1 - x), Math.Min(y, height - 1 - y));

@@ -93,7 +93,7 @@ Mỗi màn chơi được chia làm **2 Pha tách biệt**:
 
 ### 3.1 Môi trường hiển thị theo chủ đề từng ải — cập nhật 2026-12-04
 
-`StageEnvironmentView` dựng nền và các hạt không khí quanh bàn cờ. `ArtCatalog` chọn vùng ảnh trong `Resources/Art/Environments/board_environments.png` và tile trong `terrain_atlas.png` theo mã ải/loại địa hình. Các ô sàn thường nhường phần hiển thị cho nền môi trường khi tải được ảnh; địa hình tương tác, nhân vật và lớp đánh dấu vùng vẫn vẽ trên bàn cờ.
+`StageEnvironmentView` dựng nền và các hạt không khí quanh bàn cờ. `ArtCatalog` chọn vùng ảnh trong `Resources/Art/Environments/board_environments.png` theo mã ải. Theo yêu cầu giữ bộ địa hình ban đầu, mọi ô sàn, cột/tường, vực, rương, sàn nứt, dung nham, độc và chông tiếp tục nạp PNG gốc từ `Resources/Art/Tilesets/` qua `ResolveTileKey`. Ô sàn được vẽ đầy đủ trên bàn cờ; cảnh môi trường hiển thị ở phần bao quanh.
 
 | Ải | Hướng mỹ thuật môi trường |
 |---|---|
@@ -112,36 +112,30 @@ Camera dành vùng hiển thị bên phải HUD cho bàn cờ và phần cảnh 
 Hệ thống giao diện được thiết kế theo đúng bản mẫu `mockup_gameplay_grid.jpg` và bảng màu Dark Fantasy đã chốt (`#E5C158` Vàng Kim, `#2C4270` Xanh Lam Đậm, `#6B3BA7` Tím Thời Gian, `#8B1E1E` Đỏ Máu, `#3A3E45` Xám Đá):
 
 ### 4.1 Cột HUD Chiến Thuật Bên Trái (`DrawLeftHudPanel`)
-- **Khung Chân Dung & Thông số Nhân vật (`HOODED WANDERER`):**
-  - Hiển thị ảnh chân dung `portrait_wanderer.png` trong khung viền cổ điển.
-  - **Thanh Máu (HP Bar & Diamond Pips):** Hiển thị trực quan lượng máu hiện tại `12 / 12 ♦` trên nền đỏ thẫm `#8B1E1E`.
-  - **Thanh Năng Lượng Lời Nguyền (MP Bar):** Hiển thị `MP: 3 / 3 ❖ (Temporal)` màu lam ngọc `#2C4270`.
-  - **Điểm Hành Động (AP Counter):** Hiển thị `AP: 2 / 2 ◆ ◆`, tự động trừ khi người chơi thực hiện Move hoặc Action.
-- **Khung Trạng Thái & Lượt (`STATUS & TURN`):**
-  - Hiển thị lượt hiện tại trên giới hạn lượt của ải (`Turn: 1 / 22`), pha hiện tại (`Player / Enemy / Duel`), danh sách hiệu ứng (`Guard`, `Stagger`, `Poison`, `Root`, `Flanked`) và bộ đếm `RunKnowledge` (Số lần chết / Số tuyệt kỹ Boss đã ghi nhớ qua các lần tua ngược).
-- **Bảng Lệnh Chiến Thuật (`ACTIONS`):**
-  - Các nút lệnh kèm phím tắt rõ ràng, tự động sáng màu tím `#6B3BA7` khi đang chọn:
-    - `Move (Di chuyển 2 ô) [G]`
-    - `Slash (Đánh thường 4 DMG) [S]`
-    - `Trảm Tốc (5 DMG) [1]`
-    - `Bùng Nổ Hoại Tử (AoE Chữ thập) [2]`
-    - `Bước Nhảy Thời Gian (Dịch chuyển) [3]`
-    - `Guard (Giảm 80% sát thương) [D]`
-    - `Rewind (Tua ngược thời gian) [R]`
-    - `End Turn (Kết thúc lượt) [Space]`
-- **Chú giải Tileset thời gian thực:** Khi rê chuột lên bất kỳ ô cờ nào, HUD tự động hiển thị tên địa hình, số lượt sập còn lại và gợi ý chiến thuật của ô đó.
+
+Cập nhật 2026-12-04: `BattleHudView` chia cột trái thành ba bảng nền xanh đá tối, viền đồng góc vát đồng bộ với sảnh chờ.
+
+- **Nhân vật:** chân dung, tên Kẻ Lang Thang, ATK/giáp, HP, AP, lượt và hiệu ứng hiện tại. HP và AP lấy trực tiếp từ state; chỉ báo AP giảm theo điểm hành động thực tế.
+- **Lệnh chiến đấu:** 8 nút có phần tên và phím tắt tách riêng, viền vàng khi chọn, hiển thị trạng thái đã di chuyển/hồi chiêu. Quyền bấm tiếp tục phụ thuộc AP, cooldown, Root/Stagger và pha lượt.
+- **Thông tin chiến thuật:** tên/mô tả ô vừa quan sát hoặc lệnh đang chọn, ý đồ Boss đã biết/`???`, số vòng lặp và số chiêu đã học. Nút **Chi tiết** mở văn bản đầy đủ.
+- Khi đổi lệnh hoặc sang ải, ô đang xem được làm mới. Địa hình trên bàn cờ dùng bộ PNG gốc trong `Resources/Art/Tilesets/`.
 
 ### 4.2 Thanh Điều Khiển Phía Trên & Thanh Máu Boss (`DrawTopBar`)
-- **Thanh chọn nhanh 5 Ải (`Ải 1` → `Ải 5`):** Giúp kiểm thử và trình diễn ngay bất kỳ màn chơi nào.
-- **Chân dung & Thanh Máu Boss:** Hiển thị Portrait riêng của từng Boss, thanh máu lớn kèm **vạch vàng đánh dấu mốc 70% HP** (ngưỡng kích hoạt Phase 2 Duel Mode).
-- **Banner Gợi Ý Câu Đố & Telegraph:** Giải thích cơ chế giải đố của ải hiện tại và thông báo mọi sự kiện chiến đấu theo thời gian thực.
-- **Cụm nút `↺ UNDO`, `⟳ RESET[X]` và `⚙ CÀI ĐẶT`:** Đặt ở góc phải trên đúng bố cục bản mẫu.
+
+- Tên ải, chân dung/tên Boss và thanh HP có vạch đồng đánh dấu ngưỡng Duel 70%.
+- Các lệnh Chiêu đã học, Rewind, Chơi lại, Cài đặt và Tạm dừng đặt thành một hàng riêng. Thanh chuyển nhanh Ải 1–5 có thể bật trong cài đặt.
+- Mô tả câu đố đầy đủ được đưa vào **Thông tin chiến trận [I]**, với ba tab: Mục tiêu / Địa hình & lệnh / Nhật ký.
+- Nhật ký nằm dưới vùng bàn cờ, hiển thị 2 sự kiện gần nhất; **Xem nhật ký** mở tối đa 64 sự kiện của ải hiện tại.
+- Nhãn rương, sàn nứt, hazard và HP trên bản đồ dùng kiểu mảnh/gọn, được cắt trong vùng camera.
+- Camera, nhãn thế giới và hit-test chuột dùng chung phép đổi tọa độ của `BattleHudView`, giữ tỷ lệ khi đổi cửa sổ và tách vùng HUD khỏi bàn cờ.
 
 ### 4.3 Khung Chân Dung Đối Thoại (`DrawDialogueOverlay`)
 - Xuất hiện ở đầu mỗi màn chơi và cuối màn 5.
 - Gồm khung chân dung lớn (`136×136 px`) viền vàng kim `#E5C158` của người đang nói, tên nhân vật, hộp văn bản cốt truyện và các nút lựa chọn nhánh kết thúc (**Ending A: Buông gươm giải thoát vòng lặp** vs **Ending B: Kết liễu Eosphoros**).
 
 ### 4.4 Giao diện Phase 2 Duel Mode (`DrawDuelScreen`)
+
+Các bảng và thẻ dùng cùng tông xanh đá/đồng cổ với HUD. Thông tin chiêu Boss tiếp tục được che khi chưa giải mã; Gợi ý vẫn điều khiển việc mở dự báo. Chuyển pha dùng bảng tiêu đề fade nhẹ. Kết quả thắng/thua và hai Ending có cửa sổ riêng theo cùng hệ khung.
 - Toàn màn hình trên 5 bức tranh nền 16:9 riêng biệt (`bg_oakhaven_ruins`, `bg_catacomb_toxic`, `bg_void_arena`, `bg_fire_arena`, `bg_mausoleum`).
 - Hiển thị nhân vật chính bên trái và Boss bên phải (chạy hoạt ảnh `Idle`/`Attack`/`Death` + hiệu ứng VFX khi va chạm chiêu).
 - Phía dưới là **3 Thẻ Chiêu Clash** hiển thị công thức `Uy lực gốc + Khắc chế = Tổng uy lực` kèm huy hiệu màu:
@@ -172,6 +166,23 @@ Thông số theo không gian thiết kế **1280×720** (được co giãn trong
 | Nút phụ | Cao `30`, rộng `100` hoặc `126`. |
 
 `MenuFrameArt` sinh dữ liệu pixel cho khung; `MainMenuView` tạo texture một lần khi khởi tạo style và giải phóng cùng font động trong `Release()`. Không cần thêm ảnh khung/nút PNG.
+
+---
+
+### 4.6 Các bảng chức năng đồng bộ với sảnh chờ — cập nhật 2026-12-04
+
+`MenuModalView` cung cấp khung nền góc vát, viền đồng cổ, tiêu đề serif, nút, slider, checkbox, thẻ nội dung và skin thanh cuộn dùng chung. `GameBootstrap` điều phối dữ liệu và các lệnh của từng bảng.
+
+| Bảng | Bố cục |
+|---|---|
+| Chọn ải | Hai cột: 5 thẻ màn chơi có ảnh nhỏ; vùng xem trước môi trường, Boss, thông số và câu đố. Bấm thẻ để xem, sau đó chọn Bắt đầu ải. |
+| Credits | 4 thẻ thành viên theo lưới 2×2, vai trò và phần việc tách rõ; nhóm tài nguyên tham khảo ở dưới. |
+| Cài đặt | Hai nhóm Âm thanh & nhịp chơi / Hiển thị; thanh trượt và checkbox tự vẽ, nút lưu riêng. |
+| Chiêu đã học | Thẻ Boss/khắc chế và kỹ năng người chơi, giữ thông tin chưa giải mã dưới dạng `???`. |
+| Cốt truyện / Hướng dẫn | Các thẻ đo chiều cao theo nội dung thực, hỗ trợ văn bản dài và thanh cuộn cùng tông. |
+| Tạm dừng | Khung và nhóm lệnh dọc thống nhất với các bảng của menu. |
+
+Mỗi bảng có nút đóng ở đầu bảng và thao tác ESC tương ứng; các bảng đọc nội dung có nút trở lại ở chân bảng. Cài đặt dùng chung `SaveSettingsAndClose()` cho lưu/đóng/ESC. Phần hiển thị mới cần kiểm tra trực tiếp trong Unity Play Mode. Bản dựng bố cục và ghi chú bàn giao nằm ở [ghi chú giao diện, đợt 2](GHI_CHU_CHINH_SUA_GIAO_DIEN.md#5-đợt-2--tân-trang-các-bảng-chức-năng-2026-12-04).
 
 ---
 

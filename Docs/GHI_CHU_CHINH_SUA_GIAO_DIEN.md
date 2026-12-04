@@ -6,7 +6,7 @@ Cập nhật: **2026-12-04**. Phạm vi bản ghi này là đợt chỉnh sửa 
 
 | Đợt | Vấn đề ban đầu | Chỉnh sửa |
 |---|---|---|
-| Môi trường 5 ải | Các màn có bề mặt và không gian bao quanh tương tự nhau. | Thêm atlas nền/địa hình theo ải; cây/rêu ở Oakhaven, hầm mộ xanh độc, hành lang hư không tím, ngục dung nham đỏ cam và thánh điện xám vàng. Bổ sung hạt không khí, chỉnh camera và đường lưới. |
+| Môi trường 5 ải | Các màn có không gian bao quanh tương tự nhau. | Thêm atlas nền theo ải; cây/rêu ở Oakhaven, hầm mộ xanh độc, hành lang hư không tím, ngục dung nham đỏ cam và thánh điện xám vàng. Bổ sung hạt không khí, chỉnh camera và đường lưới; bộ địa hình dùng lại PNG gốc theo yêu cầu ở §6. |
 | Bố cục menu | Menu giữa màn hình nhiều khối đặc, ít chiều sâu. | Nền lối lên thánh điện trong rừng, cụm menu ở trái, ánh đèn và người lữ hành ở phải; chữ kem, lớp tối chuyển sắc và chuyển động nhẹ. |
 | Khung trang trí | Title chưa có khung; nút xuất hiện thành ô xám đơn giản. | Thêm khung đồng cổ, góc vát, viền kép, đồng hồ cát và họa tiết kim cương; tách style nút khỏi skin mặc định, khai báo texture cho mọi trạng thái và bỏ scaled background kế thừa. |
 | Căn chỉnh title | Chữ căn trái trong khung lớn, phụ đề sát viền dưới. | Căn giữa `BEHIND`, `THE HERO` và phụ đề theo `TitleBounds`. Dùng cỡ `52`/`72` cho title, vùng chữ rộng `480`, lề ngang `28`; nâng phụ đề lên và giữ chữ tên nhóm căn trái ở chân trang. |
@@ -19,10 +19,9 @@ Cập nhật: **2026-12-04**. Phạm vi bản ghi này là đợt chỉnh sửa 
 | `Assets/_Project/Game/MenuFrameArt.cs` | Sinh pixel cho khung title và nút, họa tiết đồng cổ, texture trạng thái thường/hover/nhấn. |
 | `Assets/_Project/Game/GameBootstrap.cs` | Gọi lớp menu mới, điều phối nút, co giãn UI đồng nhất, giãn hàng nút thành `52`; khởi tạo môi trường và bố trí camera cho bàn cờ. |
 | `Assets/_Project/Game/StageEnvironmentView.cs` | Dựng ảnh nền và hạt không khí riêng từng ải, quản lý tài nguyên hạt. |
-| `Assets/_Project/Game/ArtCatalog.cs` | Nạp/cắt atlas môi trường, tile theo chủ đề và nét lưới mảnh. |
+| `Assets/_Project/Game/ArtCatalog.cs` | Nạp/cắt atlas môi trường, nạp tile PNG gốc qua `ResolveTileKey` và nét lưới mảnh. |
 | `Assets/Resources/Art/Menu/title_sanctuary.png` | Ảnh nền menu rừng/thánh điện. |
 | `Assets/Resources/Art/Environments/board_environments.png` | Atlas nền môi trường `3×2`, chọn 5 ô đầu theo 5 ải. |
-| `Assets/Resources/Art/Environments/terrain_atlas.png` | Atlas địa hình theo chủ đề. |
 | Các file `.meta` đi kèm mã nguồn, PNG và thư mục mới | Định danh tài nguyên và cấu hình import trong Unity. |
 
 Texture khung/nút được tạo một lần khi khởi tạo style, dùng lại khi vẽ và hủy trong `MainMenuView.Release()`. Nền PNG được nạp bằng `Resources.Load`. `StageCatalog` tiếp tục cung cấp cấu hình bàn cờ.
@@ -51,3 +50,54 @@ Checklist trong Unity Editor:
 - [ ] Đổi Game View sang 16:9 và một cửa sổ rộng hơn, kiểm tra chữ/khung giữ tỷ lệ và nền phủ kín.
 - [ ] Mở Chọn ải, Chiêu đã học, Cài đặt, Cốt truyện, Hướng dẫn và Nhóm thực hiện.
 - [ ] Vào lần lượt 5 ải, soát cảnh bao quanh, độ rõ của lưới/telegraph và địa hình tương tác.
+
+## 5. Đợt 2 — tân trang các bảng chức năng (2026-12-04)
+
+Các bảng Chọn ải, Credits, Cài đặt, Chiêu đã học, Cốt truyện, Hướng dẫn và Tạm dừng dùng chung `MenuModalView`: tấm nền tối xanh đá, khung đồng cổ góc vát, đồng hồ cát, tiêu đề serif, nút và checkbox cùng tông với sảnh chờ. Lớp tối phía sau phủ toàn bộ cửa sổ, kể cả phần màn hình dư khi giữ tỷ lệ UI.
+
+| Bảng | Thay đổi |
+|---|---|
+| Chọn ải | Danh sách 5 thẻ bên trái có ảnh môi trường và nhãn Đang chọn. Bên phải là ảnh lớn, chân dung/thông số Boss và mô tả câu đố. Chọn thẻ để xem, bấm **Bắt đầu ải** để vào màn. |
+| Credits | Lưới 2×2 cho thành viên, tách vai trò, họ tên, MSSV và phần việc; nhóm tài nguyên tham khảo đặt bên dưới. |
+| Cài đặt | Hai nhóm Âm thanh & nhịp chơi / Hiển thị. Slider, lựa chọn tốc độ/độ phân giải và checkbox có style riêng. Nút lưu, nút đóng và ESC cùng lưu/áp dụng qua `SaveSettingsAndClose()`. |
+| Chiêu đã học | Thẻ riêng cho chiêu Boss, khắc chế đã thắng và kỹ năng người chơi. Các chiêu chưa giải mã tiếp tục hiển thị `???`. |
+| Cốt truyện / Hướng dẫn | Chiều cao thẻ và vùng cuộn được đo bằng `GUIStyle.CalcHeight`, giúp hiển thị đủ đoạn dài và các dòng xuống hàng. |
+| Tạm dừng | Dùng khung/nút mới; các lệnh tiếp tục, Rewind, chơi lại, cài đặt và về sảnh chờ giữ cùng vị trí trong nhóm lệnh dọc. |
+
+File liên quan: `Assets/_Project/Game/MenuModalView.cs` và `.meta` mới; bổ sung bộ sinh panel/đồng hồ cát/checkbox trong `MenuFrameArt.cs`; cập nhật các hàm `Draw*Modal`, trạng thái chọn ải và giải phóng tài nguyên trong `GameBootstrap.cs`.
+
+Các skin/texture của bảng được tạo một lần và hủy qua `Release()`. Kiểu nút khai báo cả background thường/hover/nhấn và `scaledBackgrounds`. Skin thanh cuộn được áp dụng trong cặp `BeginScroll` / `EndScroll`, sau đó khôi phục skin trước đó.
+
+Các bảng dùng `CalculateMenuMatrix()` để giữ tỷ lệ, kể cả khi mở từ trận đấu; sau khi vẽ bảng, ma trận hiển thị trận được khôi phục.
+
+![Bản dựng bố cục Chọn ải và Credits](Previews/menu_modals_overview.png)
+
+Ảnh là bản dựng từ asset, bộ sinh khung và tọa độ UI để soát bố cục. Mã đã kiểm tra biên dịch với DLL Unity; cần xác minh trực tiếp trong Play Mode các thao tác chọn ải rồi vào màn, kéo slider, bật/tắt checkbox, cuộn hết nội dung, đóng bằng nút/ESC và trở về bảng Tạm dừng.
+
+## 6. Giữ bộ hình địa hình ban đầu theo yêu cầu (2026-12-04)
+
+- Khôi phục `ArtCatalog.GetTerrainSprite()` về cách nạp tile trước đợt cập nhật môi trường: dùng `ResolveTileKey` và PNG trong `Assets/Resources/Art/Tilesets/`.
+- Bật hiển thị tất cả ô sàn trong `GameBootstrap.RefreshTileVisual()`, để mặt bàn cờ dùng bộ hình gốc.
+- Gỡ atlas địa hình mới `terrain_atlas.png` cùng `.meta` đã thêm ở đợt trước.
+- Cảnh môi trường bao quanh dùng `board_environments.png`; sảnh chờ và các bảng chức năng tiếp tục dùng phần hiển thị mới.
+
+## 7. Tân trang HUD và cửa sổ trong trận (2026-12-04)
+
+`BattleHudView.cs` và `.meta` mới gom bố cục, kiểu chữ, nút lệnh, thanh HP/AP, nhãn trên bản đồ và phép đổi tọa độ HUD/camera. Khung HUD dùng viền góc vát gọn để chừa chỗ cho thông số; popup dùng khung đồng hồ cát của `MenuModalView`.
+
+| Phần | Chỉnh sửa |
+|---|---|
+| Cột trái | Ba bảng Nhân vật / Lệnh chiến đấu / Thông tin chiến thuật. Tên lệnh và phím tắt có vùng riêng, hiển thị cooldown/đã di chuyển và quyền thao tác từ state. |
+| Thanh trên | Tên ải, Boss, HP/mốc Duel 70%, diễn biến ngắn và các lệnh tiện ích. Tùy chọn thanh chuyển ải nhanh vẫn được hỗ trợ. |
+| Nhật ký | Dải riêng bên dưới camera, hiển thị 2 sự kiện cuối; cửa sổ nhật ký đọc tối đa 64 sự kiện của ải. |
+| Thông tin chiến trận | Mở qua [I], nút Chi tiết hoặc Xem nhật ký. Ba tab Mục tiêu / Địa hình & lệnh / Nhật ký có thẻ tự giãn và thanh cuộn. |
+| Nhãn bản đồ | HP mảnh, nhãn hazard/rương/số lượt sàn nứt nhỏ hơn, cắt theo vùng camera để không đè HUD. |
+| Duel / kết quả | Dùng bảng, thẻ và nút cùng tông đồng cổ. Chuyển pha fade nhẹ; kết quả có bố cục mới cho thắng/thua và Ending A/B. Chiêu chưa giải mã giữ `???`. |
+
+`GameBootstrap` dùng `BattleHudView.CameraViewport()` và `ScreenToUi()` cho camera, nhãn thế giới và chuột. Vùng camera thiết kế `(300,124,968,492)` được đặt riêng giữa thanh trên và nhật ký. Nền HUD phủ phần ngoài camera để loại bỏ hình cũ còn lại ở mép viewport. Các popup chặn thao tác với bàn cờ qua cờ modal.
+
+`MenuFrameArt.HudPanelPixels()` tạo phiên bản khung gọn cho HUD; `MenuModalView` cung cấp style dùng chung và tùy chọn ẩn nút đóng cho bảng kết quả bắt buộc chọn hành động. Các thay đổi thuộc lớp Game; PNG địa hình gốc và Core/Content được đối chiếu giữ nguyên.
+
+![Bản dựng HUD và cửa sổ thông tin chiến trận](Previews/battle_hud_overview.png)
+
+Kiểm tra: biên dịch Core/Content/Game/UI với DLL Unity 6000.6.12f1, 0 cảnh báo/0 lỗi; kiểm tra tách vùng HUD/bàn cờ và căn khớp camera/chuột trên 8 kích thước màn hình (16:9, 16:10, 4:3 và màn hình rộng). Ảnh là bản dựng bố cục dùng asset gốc và dữ liệu Core; cần kiểm tra trực tiếp trong Unity Play Mode các nút/slider, phím tắt, cửa sổ thông tin, kết quả trận và luồng Duel.

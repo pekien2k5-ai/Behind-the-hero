@@ -57,6 +57,8 @@ namespace BTH.Game
         private VfxPopupManager _vfxManager;
         private readonly CutsceneController _cutscene = new CutsceneController();
         private readonly MainMenuView _mainMenu = new MainMenuView();
+        private readonly MenuModalView _modals = new MenuModalView();
+        private BattleHudView _hud;
 
         private Transform _boardRoot;
         private StageEnvironmentView _environment;
@@ -78,10 +80,16 @@ namespace BTH.Game
         private bool _showLoreModal;
         private bool _showTutorialModal;
         private bool _showCreditsModal;
+        private bool _showBattleInfo;
+        private int _battleInfoTab;
+        private Vector2 _battleInfoScroll;
+        private GridCoord _inspectedCoord = GridCoord.None;
         private bool _showDuelHint;
         private Vector2 _codexScroll;
         private Vector2 _loreScroll;
         private Vector2 _tutorialScroll;
+        private Vector2 _stageDetailScroll;
+        private int _selectedMenuStageIndex;
         private float _menuAnimTime;
 
         private string _currentStageId = "stage-1";
@@ -208,7 +216,7 @@ namespace BTH.Game
         {
             if (string.IsNullOrWhiteSpace(entry)) return;
             _combatLog.Add(entry);
-            if (_combatLog.Count > 3)
+            if (_combatLog.Count > 64)
             {
                 _combatLog.RemoveAt(0);
             }
@@ -222,6 +230,7 @@ namespace BTH.Game
             _showLoreModal = false;
             _showTutorialModal = false;
             _showCreditsModal = false;
+            _showBattleInfo = false;
         }
 
         public void EnterMainMenu()
@@ -372,6 +381,7 @@ namespace BTH.Game
             _lastNewlyRevealedBossSkillId = null;
             _cmdMode = PlayerCommandMode.Move;
             _combatLog.Clear();
+            _inspectedCoord = GridCoord.None;
 
             UnsubscribeAll();
             _session.StartStage(stageId);
@@ -753,10 +763,10 @@ namespace BTH.Game
 
             float boardCenterX = (w - 1) * 0.5f;
             float boardCenterY = (h - 1) * 0.5f;
-            _mainCam.rect = new Rect(280f / UiW, 0f, (UiW - 280f) / UiW, (UiH - 96f) / UiH);
+            _mainCam.rect = BattleHudView.CameraViewport(Screen.width, Screen.height);
             _camBasePos = new Vector3(boardCenterX, boardCenterY + 0.15f, -10f);
             _mainCam.transform.position = _camBasePos;
-            _mainCam.orthographicSize = Mathf.Max(5.9f, h * 0.76f);
+            _mainCam.orthographicSize = Mathf.Max(4.8f, h * 0.60f);
 
             _environment = _boardRoot.gameObject.AddComponent<StageEnvironmentView>();
             _environment.Initialize(_currentStageId, w, h);
@@ -817,7 +827,7 @@ namespace BTH.Game
         {
             if (!_tileRenderers.TryGetValue(coord, out var sr) || sr == null) return;
             var cell = _session.State.Grid.Get(coord);
-            sr.enabled = cell.Terrain != TerrainId.Floor || _environment == null || !_environment.HasBackdrop;
+            sr.enabled = true;
             sr.sprite = ArtCatalog.GetTerrainSprite(cell.Terrain, _currentStageId, coord.X, coord.Y);
             sr.color = cell.IsLocked ? new Color(0.5f, 0.25f, 0.25f, 1f) : Color.white;
         }
@@ -923,6 +933,8 @@ namespace BTH.Game
 
             if (_session?.State == null) return;
 
+            if (_mainCam != null) _mainCam.rect = BattleHudView.CameraViewport(Screen.width, Screen.height);
+
             if (_shakeTimer > 0f && !_isPaused)
             {
                 _shakeTimer -= udt;
@@ -971,7 +983,7 @@ namespace BTH.Game
             if (_transitionTimer > 0f) return;
 
             bool modalOpen = _showSettingsModal || _showLearnedSkillsModal || _showLoreModal ||
-                             _showTutorialModal || _showCreditsModal || _session.State.IsOver;
+                             _showTutorialModal || _showCreditsModal || _showBattleInfo || _session.State.IsOver;
             HandleGameplayShortcuts(modalOpen);
 
             bool inDuel = _session.State.Duel.IsActive;
@@ -998,13 +1010,11 @@ namespace BTH.Game
 
             if (_showSettingsModal)
             {
-                _options.SaveToPrefs();
-                _showSettingsModal = false;
-                PlaySfx("ui_select");
+                SaveSettingsAndClose();
                 return;
             }
 
-            if (_showLearnedSkillsModal || _showStageSelectModal || _showLoreModal || _showTutorialModal || _showCreditsModal)
+            if (_showLearnedSkillsModal || _showStageSelectModal || _showLoreModal || _showTutorialModal || _showCreditsModal || _showBattleInfo)
             {
                 CloseAllModals();
                 PlaySfx("ui_select");
@@ -1039,6 +1049,13 @@ namespace BTH.Game
             if (kb.kKey.wasPressedThisFrame && !_showSettingsModal)
             {
                 ToggleLearnedSkillsModal();
+                return;
+            }
+
+            if (kb.iKey.wasPressedThisFrame && !_showSettingsModal)
+            {
+                if (_showBattleInfo) CloseUtilityModal();
+                else OpenBattleInfo();
                 return;
             }
 
@@ -1082,6 +1099,7 @@ namespace BTH.Game
         private void SetCommandMode(PlayerCommandMode mode)
         {
             _cmdMode = mode;
+            _inspectedCoord = GridCoord.None;
             RefreshValidTargets();
             RefreshHoverPreviews();
             PlaySfx("ui_select");
@@ -1093,9 +1111,8 @@ namespace BTH.Game
             if (mouse == null || _mainCam == null) return;
 
             Vector2 mpos = mouse.position.ReadValue();
-            float scaleX = Screen.width / UiW;
-            float scaleY = Screen.height / UiH;
-            if (mpos.x < 285f * scaleX || mpos.y > Screen.height - 95f * scaleY)
+            Vector2 ui = BattleHudView.ScreenToUi(new Vector2(mpos.x, Screen.height - mpos.y), Screen.width, Screen.height);
+            if (!BattleHudView.BoardRect.Contains(ui))
             {
                 _hoverCoord = GridCoord.None;
                 _previewPathCells.Clear();
@@ -1110,6 +1127,7 @@ namespace BTH.Game
 
             if (_session.State.Grid.InBounds(coord))
             {
+                _inspectedCoord = coord;
                 if (_hoverCoord != coord)
                 {
                     _hoverCoord = coord;
@@ -1307,120 +1325,28 @@ namespace BTH.Game
         private void InitStyles()
         {
             if (_stylesInitialized && _panelStyle?.normal.background != null) return;
+            _hud ??= new BattleHudView(_modals);
             _stylesInitialized = true;
-
-            _panelStyle = new GUIStyle(GUI.skin.box);
-            _panelStyle.normal.background = MakeStyleTex(new Color(0.08f, 0.09f, 0.13f, 0.95f));
-            _panelStyle.normal.textColor = new Color(0.92f, 0.89f, 0.82f);
-            _panelStyle.padding = new RectOffset(10, 10, 10, 10);
-
-            _subPanelStyle = new GUIStyle(GUI.skin.box);
-            _subPanelStyle.normal.background = MakeStyleTex(new Color(0.12f, 0.14f, 0.21f, 0.96f));
-            _subPanelStyle.normal.textColor = new Color(0.92f, 0.89f, 0.82f);
-            _subPanelStyle.padding = new RectOffset(8, 8, 8, 8);
-
-            _headerStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 15,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleLeft
-            };
-            _headerStyle.normal.textColor = new Color(0.90f, 0.76f, 0.35f);
-
-            _labelStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 12,
-                wordWrap = true
-            };
-            _labelStyle.normal.textColor = new Color(0.86f, 0.88f, 0.92f);
-
-            _mutedLabelStyle = new GUIStyle(_labelStyle)
-            {
-                fontSize = 12,
-                fontStyle = FontStyle.Italic
-            };
-            _mutedLabelStyle.normal.textColor = new Color(0.68f, 0.72f, 0.80f);
-
-            _boldLabelStyle = new GUIStyle(_labelStyle)
-            {
-                fontSize = 13,
-                fontStyle = FontStyle.Bold
-            };
-
-            _centerBoldStyle = new GUIStyle(_boldLabelStyle)
-            {
-                alignment = TextAnchor.MiddleCenter
-            };
-
-            _dialogueTextStyle = new GUIStyle(_labelStyle)
-            {
-                fontSize = 15,
-                wordWrap = true
-            };
-            _dialogueTextStyle.normal.textColor = new Color(0.95f, 0.94f, 0.90f);
-
-            _phase2BannerStyle = new GUIStyle(_headerStyle)
-            {
-                fontSize = 30,
-                alignment = TextAnchor.MiddleCenter
-            };
-            _phase2BannerStyle.normal.textColor = new Color(1f, 0.88f, 0.42f, 1f);
-
-            _popupStyle = new GUIStyle(_boldLabelStyle)
-            {
-                fontSize = 15,
-                alignment = TextAnchor.MiddleCenter
-            };
-
-            _btnStyle = new GUIStyle(GUI.skin.button)
-            {
-                fontSize = 12,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleLeft,
-                padding = new RectOffset(10, 10, 6, 6)
-            };
-            _btnStyle.normal.background = MakeStyleTex(new Color(0.16f, 0.21f, 0.30f, 0.96f));
-            _btnStyle.hover.background = MakeStyleTex(new Color(0.24f, 0.32f, 0.46f, 0.98f));
-            _btnStyle.normal.textColor = Color.white;
-            _btnStyle.hover.textColor = new Color(0.90f, 0.76f, 0.35f);
-
-            _activeBtnStyle = new GUIStyle(_btnStyle);
-            _activeBtnStyle.normal.background = MakeStyleTex(new Color(0.42f, 0.23f, 0.65f, 0.98f));
-            _activeBtnStyle.hover.background = MakeStyleTex(new Color(0.50f, 0.29f, 0.75f, 0.98f));
-            _activeBtnStyle.normal.textColor = new Color(1f, 0.92f, 0.55f);
-
-            _centerBtnStyle = new GUIStyle(_btnStyle) { alignment = TextAnchor.MiddleCenter, fontSize = 13 };
-            _centerActiveBtnStyle = new GUIStyle(_activeBtnStyle) { alignment = TextAnchor.MiddleCenter, fontSize = 13 };
-
-            _badgeWinStyle = MakeBadgeStyle(new Color(0.14f, 0.56f, 0.26f, 0.96f));
-            _badgeDrawStyle = MakeBadgeStyle(new Color(0.68f, 0.52f, 0.12f, 0.96f));
-            _badgeLoseStyle = MakeBadgeStyle(new Color(0.65f, 0.15f, 0.15f, 0.96f));
-            _badgeInfoStyle = MakeBadgeStyle(new Color(0.18f, 0.28f, 0.48f, 0.96f));
-            _smallBadgeStyle = new GUIStyle(_badgeDrawStyle) { fontSize = 11 };
-        }
-
-        private static GUIStyle MakeBadgeStyle(Color bg)
-        {
-            var st = new GUIStyle(GUI.skin.box)
-            {
-                fontSize = 12,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter
-            };
-            st.normal.background = MakeStyleTex(bg);
-            st.normal.textColor = Color.white;
-            return st;
-        }
-
-        private static Texture2D MakeStyleTex(Color col)
-        {
-            var t = new Texture2D(2, 2, TextureFormat.RGBA32, false)
-            {
-                hideFlags = HideFlags.HideAndDontSave
-            };
-            t.SetPixels(new[] { col, col, col, col });
-            t.Apply();
-            return t;
+            _panelStyle = _hud.PanelStyle;
+            _subPanelStyle = _modals.CardStyle;
+            _headerStyle = _hud.Heading;
+            _labelStyle = _hud.Body;
+            _mutedLabelStyle = _hud.Muted;
+            _boldLabelStyle = _hud.Bold;
+            _centerBoldStyle = new GUIStyle(_boldLabelStyle) { alignment = TextAnchor.MiddleCenter };
+            _centerBoldStyle.normal.textColor = new Color(0.97f, 0.95f, 0.88f);
+            _dialogueTextStyle = new GUIStyle(_modals.Body) { fontSize = 15 };
+            _phase2BannerStyle = new GUIStyle(_modals.TitleStyle) { fontSize = 30, alignment = TextAnchor.MiddleCenter };
+            _popupStyle = new GUIStyle(_boldLabelStyle) { fontSize = 15, alignment = TextAnchor.MiddleCenter };
+            _btnStyle = new GUIStyle(_hud.ButtonStyle) { alignment = TextAnchor.MiddleLeft };
+            _activeBtnStyle = new GUIStyle(_hud.ActiveButtonStyle) { alignment = TextAnchor.MiddleLeft };
+            _centerBtnStyle = new GUIStyle(_hud.ButtonStyle);
+            _centerActiveBtnStyle = new GUIStyle(_hud.ActiveButtonStyle);
+            _badgeWinStyle = _hud.Badge(new Color(0.16f, 0.31f, 0.23f));
+            _badgeDrawStyle = _hud.Badge(new Color(0.34f, 0.28f, 0.15f));
+            _badgeLoseStyle = _hud.Badge(new Color(0.34f, 0.15f, 0.14f));
+            _badgeInfoStyle = _hud.Badge(new Color(0.14f, 0.23f, 0.23f));
+            _smallBadgeStyle = new GUIStyle(_badgeDrawStyle) { fontSize = 10 };
         }
 
         private static void DrawRect(Rect rect, Color col)
@@ -1437,15 +1363,11 @@ namespace BTH.Game
 
             var prevMatrix = GUI.matrix;
             bool wasEnabled = GUI.enabled;
-            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity,
-                new Vector3(Screen.width / UiW, Screen.height / UiH, 1f));
+            GUI.matrix = CalculateMenuMatrix();
 
             if (_screenState == AppScreenState.MainMenu)
             {
-                float menuScale = Mathf.Min(Screen.width / UiW, Screen.height / UiH);
-                var menuOrigin = new Vector3((Screen.width - UiW * menuScale) * 0.5f,
-                    (Screen.height - UiH * menuScale) * 0.5f, 0f);
-                GUI.matrix = Matrix4x4.TRS(menuOrigin, Quaternion.identity, Vector3.one * menuScale);
+                GUI.matrix = CalculateMenuMatrix();
                 bool menuSubModal = _showStageSelectModal || _showLearnedSkillsModal || _showSettingsModal ||
                                     _showLoreModal || _showTutorialModal || _showCreditsModal;
                 GUI.enabled = wasEnabled && !menuSubModal;
@@ -1466,8 +1388,9 @@ namespace BTH.Game
 
             bool isTransitioning = _transitionTimer > 0f;
             bool hasOverlayModal = _isPaused || _showSettingsModal || _showLearnedSkillsModal ||
-                                   _showLoreModal || _showTutorialModal || _showCreditsModal;
-            GUI.enabled = wasEnabled && !isTransitioning && !hasOverlayModal;
+                                   _showLoreModal || _showTutorialModal || _showCreditsModal || _showBattleInfo;
+            _hud.Backing(_screenState == AppScreenState.Playing && !_session.State.Duel.IsActive);
+            GUI.enabled = wasEnabled && !isTransitioning && !hasOverlayModal && !_session.State.IsOver;
 
             if (_screenState == AppScreenState.Cutscene && _dialogueRunner != null && !_dialogueRunner.IsFinished)
             {
@@ -1502,19 +1425,19 @@ namespace BTH.Game
 
                 DrawTopBar();
 
-                if (_session.State.IsOver)
-                {
-                    DrawStageResultModal();
-                }
             }
 
             GUI.enabled = wasEnabled;
-            if (_isPaused && !(_showSettingsModal || _showLearnedSkillsModal || _showLoreModal || _showTutorialModal || _showCreditsModal))
+            var gameplayMatrix = GUI.matrix;
+            GUI.matrix = CalculateMenuMatrix();
+            if (_isPaused && !(_showSettingsModal || _showLearnedSkillsModal || _showLoreModal || _showTutorialModal || _showCreditsModal || _showBattleInfo))
             {
                 DrawPauseModal();
             }
 
             DrawActiveUtilityModals();
+            if (_session.State.IsOver && !hasOverlayModal) DrawStageResultModal();
+            GUI.matrix = gameplayMatrix;
 
             if (isTransitioning)
             {
@@ -1522,6 +1445,13 @@ namespace BTH.Game
             }
 
             GUI.matrix = prevMatrix;
+        }
+
+        private static Matrix4x4 CalculateMenuMatrix()
+        {
+            float scale = Mathf.Min(Screen.width / UiW, Screen.height / UiH);
+            var origin = new Vector3((Screen.width - UiW * scale) * 0.5f, (Screen.height - UiH * scale) * 0.5f, 0f);
+            return Matrix4x4.TRS(origin, Quaternion.identity, Vector3.one * scale);
         }
 
         private void DrawActiveUtilityModals()
@@ -1532,6 +1462,7 @@ namespace BTH.Game
             if (_showTutorialModal) DrawTutorialModal();
             if (_showCreditsModal) DrawCreditsModal();
             if (_showSettingsModal) DrawSettingsModal();
+            if (_showBattleInfo) DrawBattleInfoModal();
         }
 
         private void DrawMainMenuScreen()
@@ -1562,6 +1493,8 @@ namespace BTH.Game
             if (_mainMenu.Button(new Rect(x, y, width, 44f), "Chọn ải", "menu_stages"))
             {
                 CloseAllModals();
+                _selectedMenuStageIndex = Mathf.Max(0, Array.IndexOf(StageIds, _currentStageId));
+                _stageDetailScroll = Vector2.zero;
                 _showStageSelectModal = true;
                 PlaySfx("ui_select");
             }
@@ -1593,251 +1526,309 @@ namespace BTH.Game
 
         private void DrawStageSelectModal()
         {
-            DrawRect(new Rect(0, 0, UiW, UiH), new Color(0f, 0f, 0f, 0.65f));
-            Rect modal = new Rect(UiW * 0.5f - 360f, 80f, 720f, 540f);
-            GUI.Box(modal, GUIContent.none, _panelStyle);
-            DrawRect(new Rect(modal.x, modal.y, modal.width, 3), new Color(0.90f, 0.76f, 0.35f, 0.9f));
-
-            GUI.Label(new Rect(modal.x + 20, modal.y + 14, 520, 28), "🗺 CHỌN ẢI CHIẾN ĐẤU (5 ẢI)", _headerStyle);
-            if (GUI.Button(new Rect(modal.xMax - 92, modal.y + 12, 74, 28), "Đóng", _centerActiveBtnStyle))
+            Rect modal = new Rect(140f, 48f, 1000f, 624f);
+            if (_modals.BeginWindow(modal, "HÀNH TRÌNH · NĂM VÙNG ĐẤT", "Chọn ải chiến đấu",
+                "Mỗi vùng đất là một câu đố. Chọn ải để xem địa hình và đối thủ."))
             {
-                _showStageSelectModal = false;
-                PlaySfx("ui_select");
+                CloseUtilityModal();
+                return;
             }
-
             var stages = StageCatalog.All();
-            float y = modal.y + 56f;
+            _selectedMenuStageIndex = Mathf.Clamp(_selectedMenuStageIndex, 0, stages.Count - 1);
+            Rect body = _modals.Content(modal);
             for (int i = 0; i < stages.Count; i++)
             {
-                var st = stages[i];
-                Rect row = new Rect(modal.x + 18, y, modal.width - 36, 86);
-                GUI.Box(row, GUIContent.none, _subPanelStyle);
-
-                string bossPortraitId = st.Spawns.Count > 0 ? st.Spawns[0].Definition.PortraitId : "boss-ashen";
-                GUI.DrawTexture(new Rect(row.x + 10, row.y + 11, 64, 64),
-                    ArtCatalog.GetPortrait(bossPortraitId), ScaleMode.ScaleToFit);
-
-                GUI.Label(new Rect(row.x + 86, row.y + 7, 448, 24),
-                    $"{st.DisplayName}  ·  {st.TurnLimit} lượt", _headerStyle);
-                GUI.Label(new Rect(row.x + 86, row.y + 32, 448, 48),
-                    StageCatalog.GetPuzzleDescription(st.Id), _labelStyle);
-
-                if (GUI.Button(new Rect(row.xMax - 144, row.y + 23, 130, 38), "▶ VÀO ẢI", _centerActiveBtnStyle))
+                var stage = stages[i];
+                Rect row = new Rect(body.x, body.y + i * 84f, 438f, 74f);
+                if (_modals.SelectableCard(row, _selectedMenuStageIndex == i))
                 {
-                    SelectStageFromMenu(st.Id);
-                    return;
+                    _selectedMenuStageIndex = i;
+                    _stageDetailScroll = Vector2.zero;
+                    PlaySfx("ui_select");
                 }
-
-                y += 94f;
+                _modals.Landscape(new Rect(row.x + 10f, row.y + 9f, 70f, 56f), ArtCatalog.GetEnvironmentSprite(stage.Id));
+                GUI.Label(new Rect(row.x + 94f, row.y + 7f, 310f, 17f),
+                    _selectedMenuStageIndex == i ? $"ẢI {i + 1:00} · ĐANG CHỌN" : $"ẢI {i + 1:00}", _modals.Kicker);
+                string name = stage.DisplayName;
+                int colon = name.IndexOf(':');
+                if (colon >= 0) name = name.Substring(colon + 1).Trim();
+                int dimensions = name.LastIndexOf(" (", StringComparison.Ordinal);
+                if (dimensions > 0) name = name.Substring(0, dimensions);
+                GUI.Label(new Rect(row.x + 94f, row.y + 25f, 330f, 24f), name, _modals.Heading);
+                GUI.Label(new Rect(row.x + 94f, row.y + 49f, 310f, 18f),
+                    $"{stage.Width} × {stage.Height} ô   ·   {stage.TurnLimit} lượt", _modals.Small);
             }
+
+            var selected = stages[_selectedMenuStageIndex];
+            Rect detail = new Rect(body.x + 462f, body.y, body.width - 462f, body.height);
+            _modals.Card(detail);
+            _modals.Landscape(new Rect(detail.x + 12f, detail.y + 12f, detail.width - 24f, 142f),
+                ArtCatalog.GetEnvironmentSprite(selected.Id));
+            var boss = selected.Spawns.Count > 0 ? selected.Spawns[0].Definition : null;
+            if (boss != null)
+            {
+                _modals.Card(new Rect(detail.x + 17f, detail.y + 165f, 58f, 58f));
+                GUI.DrawTexture(new Rect(detail.x + 21f, detail.y + 169f, 50f, 50f),
+                    ArtCatalog.GetPortrait(boss.PortraitId), ScaleMode.ScaleToFit);
+                GUI.Label(new Rect(detail.x + 88f, detail.y + 164f, detail.width - 106f, 28f), boss.DisplayName, _modals.Heading);
+                GUI.Label(new Rect(detail.x + 88f, detail.y + 197f, detail.width - 106f, 22f),
+                    $"HP {boss.MaxHp}   ·   ATK {boss.Attack}   ·   Giáp {boss.Armor}", _modals.Muted);
+            }
+            _modals.Divider(new Rect(detail.x + 20f, detail.y + 235f, detail.width - 40f, 1f));
+            GUI.Label(new Rect(detail.x + 20f, detail.y + 247f, detail.width - 40f, 24f), "Thử thách địa hình", _modals.Heading);
+            Rect view = new Rect(detail.x + 20f, detail.y + 279f, detail.width - 40f, detail.height - 291f);
+            string puzzle = StageCatalog.GetPuzzleDescription(selected.Id);
+            float textWidth = view.width - 18f;
+            float textHeight = _modals.Body.CalcHeight(new GUIContent(puzzle), textWidth);
+            _stageDetailScroll = _modals.BeginScroll(view, _stageDetailScroll, new Rect(0, 0, textWidth, textHeight + 8f));
+            GUI.Label(new Rect(0, 0, textWidth, textHeight), puzzle, _modals.Body);
+            _modals.EndScroll();
+
+            _modals.Footer(modal, "");
+            if (_modals.Button(new Rect(modal.x + 32f, modal.yMax - 49f, 144f, 36f), "Trở lại [ESC]")) CloseUtilityModal();
+            if (_modals.Button(new Rect(modal.xMax - 214f, modal.yMax - 49f, 182f, 36f), $"Bắt đầu ải {_selectedMenuStageIndex + 1}", true))
+                SelectStageFromMenu(selected.Id);
         }
 
         private void DrawLoreModal()
         {
-            DrawRect(new Rect(0, 0, UiW, UiH), new Color(0.01f, 0.01f, 0.03f, 0.72f));
-            Rect modal = new Rect(UiW * 0.5f - 390f, 64f, 780f, 592f);
-            GUI.Box(modal, GUIContent.none, _panelStyle);
-            DrawRect(new Rect(modal.x, modal.y, modal.width, 3), new Color(0.90f, 0.76f, 0.35f, 0.95f));
-
-            GUI.Label(new Rect(modal.x + 20, modal.y + 14, 560, 28),
-                "📜 CỐT TRUYỆN 3 HỒI — BIÊN NIÊN SỬ OAKHAVEN", _headerStyle);
-            if (GUI.Button(new Rect(modal.xMax - 92, modal.y + 12, 74, 28), "Đóng", _centerActiveBtnStyle))
+            Rect modal = new Rect(200f, 48f, 880f, 624f);
+            if (_modals.BeginWindow(modal, "CỐT TRUYỆN · BA HỒI", "Biên niên sử Oakhaven",
+                "Kẻ Lang Thang, Dũng Giả và lời nguyền thời gian."))
             {
-                _showLoreModal = false;
-                PlaySfx("ui_select");
+                CloseUtilityModal();
+                return;
             }
-
             var acts = DialogueCatalog.GetThreeActsLore();
-            Rect viewRect = new Rect(modal.x + 16, modal.y + 52, modal.width - 32, modal.height - 108);
-            Rect contentRect = new Rect(0, 0, viewRect.width - 22, acts.Count * 210f + 20f);
-            _loreScroll = GUI.BeginScrollView(viewRect, _loreScroll, contentRect);
-
-            float y = 6f;
+            Rect view = _modals.Content(modal);
+            float width = view.width - 20f;
+            float height = 4f;
+            for (int i = 0; i < acts.Count; i++) height += _modals.TextCardHeight(width, acts[i].Title, acts[i].Content) + 14f;
+            _loreScroll = _modals.BeginScroll(view, _loreScroll, new Rect(0, 0, width, height));
+            float y = 2f;
             for (int i = 0; i < acts.Count; i++)
             {
-                Rect box = new Rect(4, y, contentRect.width - 8, 198f);
-                GUI.Box(box, GUIContent.none, _subPanelStyle);
-                GUI.Label(new Rect(box.x + 12, box.y + 8, box.width - 24, 24), $"✦ {acts[i].Title}", _headerStyle);
-                GUI.Label(new Rect(box.x + 12, box.y + 36, box.width - 24, 152), acts[i].Content, _labelStyle);
-                y += 208f;
+                float cardHeight = _modals.TextCardHeight(width, acts[i].Title, acts[i].Content);
+                _modals.TextCard(new Rect(0, y, width, cardHeight), acts[i].Title, acts[i].Content);
+                y += cardHeight + 14f;
             }
-
-            GUI.EndScrollView();
-
-            if (GUI.Button(new Rect(modal.x + 20, modal.yMax - 44, modal.width - 40, 32), "Đóng [ESC]", _centerActiveBtnStyle))
-            {
-                _showLoreModal = false;
-                PlaySfx("ui_select");
-            }
+            _modals.EndScroll();
+            _modals.Footer(modal, "Cuộn để đọc tiếp câu chuyện.");
+            if (_modals.CloseButton(modal)) CloseUtilityModal();
         }
 
         private void DrawTutorialModal()
         {
-            DrawRect(new Rect(0, 0, UiW, UiH), new Color(0.01f, 0.01f, 0.03f, 0.72f));
-            Rect modal = new Rect(UiW * 0.5f - 390f, 64f, 780f, 592f);
-            GUI.Box(modal, GUIContent.none, _panelStyle);
-            DrawRect(new Rect(modal.x, modal.y, modal.width, 3), new Color(0.35f, 0.65f, 0.95f, 0.95f));
-
-            GUI.Label(new Rect(modal.x + 20, modal.y + 14, 560, 28),
-                "❓ HƯỚNG DẪN CHƠI & PHÍM TẮT", _headerStyle);
-            if (GUI.Button(new Rect(modal.xMax - 92, modal.y + 12, 74, 28), "Đóng", _centerActiveBtnStyle))
+            Rect modal = new Rect(200f, 48f, 880f, 624f);
+            if (_modals.BeginWindow(modal, "CẨM NANG CHIẾN ĐẤU", "Hướng dẫn hành trình",
+                "Đọc địa hình, ghi nhớ chiêu thức và tìm lời giải cho mỗi trận đấu."))
             {
-                _showTutorialModal = false;
-                PlaySfx("ui_select");
+                CloseUtilityModal();
+                return;
             }
-
-            Rect viewRect = new Rect(modal.x + 16, modal.y + 52, modal.width - 32, modal.height - 108);
-            Rect contentRect = new Rect(0, 0, viewRect.width - 22, 620f);
-            _tutorialScroll = GUI.BeginScrollView(viewRect, _tutorialScroll, contentRect);
-
-            float y = 6f;
-            y = DrawTutorialCard(contentRect.width - 8, y, "1. PHASE 1 — GIẢI ĐỐ BÀN CỜ (DƯỚI 70% HP BOSS)",
-                "• Mỗi lượt Kẻ Lang Thang có 2 AP (1 Di chuyển tối đa 2 ô + 1 Đánh/Kỹ năng/Guard).\n" +
-                "• Ô ĐỎ NHẤP NHÁY là vùng nguy hiểm (Telegraph) Boss sẽ tấn công vào cuối lượt. Hãy di chuyển né ra ngoài hoặc nấp sau Trụ Đá (chặn LOS)!\n" +
-                "• ĐỊA HÌNH: Sàn Nứt (sập thành Vực thẳm), Đầm Độc (tốn 2 bước, -3 HP), Dung Nham (-4 HP), Rương Kho Báu (+4 HP tức thời).", 116f);
-
-            y = DrawTutorialCard(contentRect.width - 8, y, "2. PHASE 2 — DUEL MODE (ĐẤU CHIÊU ĐỐI KHÁNG 1V1)",
-                "• Khi HP Boss tụt xuống dưới 70%, bàn cờ chuyển sang sàn đấu Duel 1v1.\n" +
-                "• Lần đầu gặp chiêu Boss, Tên/Hệ/Uy lực sẽ ẩn dưới dạng [???]. Hãy tung 1 chiêu Clash để giải mã thông tin & mở khóa vào Sổ tay!\n" +
-                "• Sau khi đã giải mã (đã học), cảnh báo Thắng/Hòa/Thua mặc định vẫn ẨN — tự suy luận hoặc bấm [💡 GỢI Ý (H)] để xem phân tích & khắc chế đã lưu.\n" +
-                "• THẮNG: Gắn hiệu ứng (Stagger ×2 / Poison / Flanked ×1.5) + tự động tung đòn kết liễu! HÒA: Mỗi bên mất 10% uy lực. THUA: Nhận nguyên Uy lực Boss.", 160f);
-
-            y = DrawTutorialCard(contentRect.width - 8, y, "3. LỜI NGUYỀN TUA NGƯỢC (REWIND) & SỔ TAY CHIÊU [K]",
-                "• Khi gục ngã hoặc bước nhầm, bấm nút [UNDO / Rewind (R)] để quay về Checkpoint đầu lượt hoặc đầu Duel.\n" +
-                "• Mọi chiêu Boss đã giải mã và đòn khắc chế bạn đã thắng Clash được LƯU TRONG SỔ TAY [K] xuyên suốt cả lượt chạy (kể cả qua Rewind và chuyển ải).", 104f);
-
-            DrawTutorialCard(contentRect.width - 8, y, "4. BẢNG PHÍM TẮT NHANH",
-                "• [G] Di chuyển (Move)     ·  [S] Chém thường (Slash)  ·  [D] Hộ Kiếm (Guard -80% DMG)\n" +
-                "• [1] Trảm Tốc (5 DMG)     ·  [2] Bùng Nổ Hoại Tử (Chữ thập)  ·  [E / 3] Bước Nhảy Thời Gian\n" +
-                "• [Space] Kết thúc lượt / Qua thoại  ·  [R] Rewind  ·  [H] Bật/Tắt Gợi ý Duel  ·  [K] Chiêu đã học  ·  [ESC] Tạm dừng", 104f);
-
-            GUI.EndScrollView();
-
-            if (GUI.Button(new Rect(modal.x + 20, modal.yMax - 44, modal.width - 40, 32), "Đã hiểu [ESC]", _centerActiveBtnStyle))
+            var sections = new (string Title, string Body)[]
             {
-                _showTutorialModal = false;
-                PlaySfx("ui_select");
+                ("01 · Bàn cờ chiến thuật",
+                    "Mỗi lượt có 2 AP: một lần di chuyển tối đa 2 ô và một lần đánh, dùng kỹ năng hoặc Guard.\n\n" +
+                    "Telegraph đánh dấu các ô Boss sắp tấn công. Di chuyển ra ngoài vùng đỏ hoặc nấp sau trụ đá để chặn đường nhìn.\n\n" +
+                    "Sàn nứt có thể sập thành vực; đầm độc tốn 2 bước và gây 3 HP sát thương; dung nham gây 4 HP; rương hồi ngay 4 HP."),
+                ("02 · Duel — đối đầu trực diện",
+                    "Khi HP Boss xuống dưới 70%, trận đấu chuyển sang Duel 1v1. Mỗi vòng chọn một trong ba chiêu Clash.\n\n" +
+                    "Chiêu Boss mới gặp được che bằng ???. Giao chiến hoặc Clash để giải mã và ghi vào sổ tay. Dự báo Thắng/Hòa/Thua được mở khi bật Gợi ý [H].\n\n" +
+                    "Thắng gây hiệu ứng Stagger, Poison hoặc Flanked tùy Boss và tự đánh kết liễu. Hòa: mỗi bên mất 10% uy lực. Thua: nhận nguyên uy lực Boss."),
+                ("03 · Tua ngược và ký ức",
+                    "Bấm Rewind [R] để trở về checkpoint đầu lượt hoặc đầu Duel. Chiêu Boss đã giải mã và các đòn khắc chế từng thắng Clash được giữ trong sổ tay [K] qua Rewind và khi chuyển ải.\n\n" +
+                    "Chơi lại một ải giữ ký ức đã học. Bắt đầu một hành trình mới sẽ xóa ký ức của lượt chạy trước."),
+                ("04 · Các phím đồng hành",
+                    "[G] Di chuyển    [S] Chém thường    [D] Guard\n" +
+                    "[1] Trảm Tốc    [2] Bùng Nổ Hoại Tử    [E / 3] Bước Nhảy Thời Gian\n" +
+                    "[Space] Kết thúc lượt / Qua thoại    [R] Rewind\n" +
+                    "[H] Gợi ý Duel    [K] Chiêu đã học    [ESC] Đóng bảng / Tạm dừng")
+            };
+            Rect view = _modals.Content(modal);
+            float width = view.width - 20f;
+            float height = 4f;
+            foreach (var section in sections) height += _modals.TextCardHeight(width, section.Title, section.Body) + 14f;
+            _tutorialScroll = _modals.BeginScroll(view, _tutorialScroll, new Rect(0, 0, width, height));
+            float y = 2f;
+            foreach (var section in sections)
+            {
+                float cardHeight = _modals.TextCardHeight(width, section.Title, section.Body);
+                _modals.TextCard(new Rect(0, y, width, cardHeight), section.Title, section.Body);
+                y += cardHeight + 14f;
             }
-        }
-
-        private float DrawTutorialCard(float w, float y, string title, string body, float height)
-        {
-            Rect box = new Rect(4, y, w, height);
-            GUI.Box(box, GUIContent.none, _subPanelStyle);
-            GUI.Label(new Rect(box.x + 12, box.y + 8, box.width - 24, 24), title, _headerStyle);
-            GUI.Label(new Rect(box.x + 12, box.y + 34, box.width - 24, height - 42), body, _labelStyle);
-            return y + height + 10f;
+            _modals.EndScroll();
+            _modals.Footer(modal, "Cuộn để xem đầy đủ cơ chế và phím tắt.");
+            if (_modals.CloseButton(modal, "Đã hiểu [ESC]")) CloseUtilityModal();
         }
 
         private void DrawCreditsModal()
         {
-            DrawRect(new Rect(0, 0, UiW, UiH), new Color(0.01f, 0.01f, 0.03f, 0.72f));
-            Rect modal = new Rect(UiW * 0.5f - 290f, UiH * 0.5f - 175f, 580f, 350f);
-            GUI.Box(modal, GUIContent.none, _panelStyle);
-            DrawRect(new Rect(modal.x, modal.y, modal.width, 3), new Color(0.90f, 0.76f, 0.35f, 0.95f));
-
-            GUI.Label(new Rect(modal.x + 20, modal.y + 14, modal.width - 40, 28), "★ THÔNG TIN DỰ ÁN & CREDITS", _headerStyle);
-            GUI.Label(new Rect(modal.x + 24, modal.y + 54, modal.width - 48, 220),
-                "BEHIND THE HERO — Đồ án Phát triển Game (Unity 6000.6)\n" +
-                "Nhóm 10 · Lớp 65CNTT · Trường Đại học Thủy Lợi\n\n" +
-                "• Ngô Quý Kiên (2351060457) — Kiến trúc Core, Ma trận cân bằng & Duel Loop\n" +
-                "• Nguyễn Tuấn Kiệt (2351060458) — A* Pathfinding, AI Telegraph & RunKnowledge Rewind\n" +
-                "• Nguyễn Xuân Lăng (2351060459) — Spritesheet, Tileset, VFX, 5 Ải giải đố & Giao diện UI/Cutscene\n" +
-                "• Phạm Thị Huyền Linh (2351060460) — Kịch bản 3 Hồi, 2 Kết thúc & Hệ thống Âm thanh\n\n" +
-                "• Tài nguyên tham khảo & công cụ: Kenney Tiny Dungeon / Pixel UI, 0x72 Dungeon Tileset.",
-                _labelStyle);
-
-            if (GUI.Button(new Rect(modal.x + 20, modal.yMax - 46, modal.width - 40, 34), "Đóng [ESC]", _centerActiveBtnStyle))
+            Rect modal = new Rect(220f, 48f, 840f, 624f);
+            if (_modals.BeginWindow(modal, "BEHIND THE HERO · ĐỒ ÁN PHÁT TRIỂN GAME", "Nhóm thực hiện",
+                "Nhóm 10 · Lớp 65CNTT · Trường Đại học Thủy Lợi"))
             {
-                _showCreditsModal = false;
-                PlaySfx("ui_select");
+                CloseUtilityModal();
+                return;
             }
+            var members = new (string Role, string Name, string Id, string Work)[]
+            {
+                ("01 · KIẾN TRÚC & LUẬT CHƠI", "Ngô Quý Kiên", "2351060457", "Core · Ma trận cân bằng\nVòng đấu Duel"),
+                ("02 · TÌM ĐƯỜNG & THỜI GIAN", "Nguyễn Tuấn Kiệt", "2351060458", "A* Pathfinding · AI Telegraph\nRunKnowledge · Rewind"),
+                ("03 · MỸ THUẬT & GIAO DIỆN", "Nguyễn Xuân Lăng", "2351060459", "Spritesheet · Tileset · VFX\n5 ải giải đố · UI / Cutscene"),
+                ("04 · CỐT TRUYỆN & ÂM THANH", "Phạm Thị Huyền Linh", "2351060460", "Kịch bản ba hồi · Hai kết thúc\nHệ thống âm thanh")
+            };
+            Rect body = _modals.Content(modal);
+            float width = (body.width - 18f) * 0.5f;
+            for (int i = 0; i < members.Length; i++)
+            {
+                Rect card = new Rect(body.x + (i % 2) * (width + 18f), body.y + (i / 2) * 157f, width, 141f);
+                _modals.Card(card);
+                GUI.Label(new Rect(card.x + 18f, card.y + 12f, card.width - 36f, 18f), members[i].Role, _modals.Kicker);
+                GUI.Label(new Rect(card.x + 18f, card.y + 35f, card.width - 36f, 28f), members[i].Name, _modals.Heading);
+                GUI.Label(new Rect(card.x + 18f, card.y + 65f, card.width - 36f, 18f), $"MSSV  {members[i].Id}", _modals.Small);
+                GUI.Label(new Rect(card.x + 18f, card.y + 93f, card.width - 36f, 42f), members[i].Work, _modals.Body);
+            }
+            _modals.Divider(new Rect(body.x + 8f, body.y + 320f, body.width - 16f, 1f));
+            GUI.Label(new Rect(body.x + 8f, body.y + 337f, body.width - 16f, 20f), "TÀI NGUYÊN & CÔNG CỤ THAM KHẢO", _modals.Kicker);
+            GUI.Label(new Rect(body.x + 8f, body.y + 365f, body.width - 16f, 26f),
+                "Kenney Tiny Dungeon / Pixel UI   ·   0x72 Dungeon Tileset", _modals.Muted);
+            _modals.Footer(modal, "Cảm ơn bạn đã bước vào hành trình này.");
+            if (_modals.CloseButton(modal)) CloseUtilityModal();
+        }
+
+        private void CloseUtilityModal()
+        {
+            CloseAllModals();
+            PlaySfx("ui_select");
+        }
+
+        public void OpenBattleInfo(int tab = 0)
+        {
+            CloseAllModals();
+            _showBattleInfo = true;
+            _battleInfoTab = Mathf.Clamp(tab, 0, 2);
+            _battleInfoScroll = Vector2.zero;
+            PlaySfx("ui_select");
+        }
+
+        private (string Title, string Body) GetTacticalInformation()
+        {
+            var state = _session.State;
+            if (_inspectedCoord.IsValid && state.Grid.InBounds(_inspectedCoord))
+            {
+                var cell = state.Grid.Get(_inspectedCoord);
+                var terrain = TerrainCatalog.Get(cell.Terrain);
+                string extra = cell.TurnsUntilCollapse > 0 ? $"\n\nSàn sẽ sập sau {cell.TurnsUntilCollapse} lượt." : "";
+                if (cell.IsHazard) extra += $"\n\nSát thương địa hình: {cell.HazardDamagePerTurn} HP cuối lượt.";
+                return ($"Ô ({_inspectedCoord.X}, {_inspectedCoord.Y}) · {terrain.DisplayName}", terrain.TacticalDescription + extra);
+            }
+            return ("Lệnh đang chọn", GetSelectedCommandTip());
+        }
+
+        private static string StatusSummary(UnitState unit)
+        {
+            if (unit == null || unit.Statuses.Count == 0) return "Không có hiệu ứng";
+            var names = new List<string>();
+            foreach (var status in unit.Statuses.Effects)
+                names.Add($"{status.Id.Value} ({unit.Statuses.GetRemaining(status.Id)}T)");
+            return string.Join(", ", names);
+        }
+
+        private void DrawBattleInfoModal()
+        {
+            var state = _session.State;
+            Rect modal = new Rect(190f, 48f, 900f, 624f);
+            if (_modals.BeginWindow(modal, "SỔ TAY CHIẾN TRƯỜNG", "Thông tin chiến trận", state.Stage.DisplayName))
+            {
+                CloseUtilityModal();
+                return;
+            }
+            Rect body = _modals.Content(modal);
+            string[] tabs = { "Mục tiêu", "Địa hình & lệnh", $"Nhật ký ({_combatLog.Count})" };
+            for (int i = 0; i < tabs.Length; i++)
+                if (_modals.Button(new Rect(body.x + i * 200f, body.y, 188f, 32f), tabs[i], _battleInfoTab == i))
+                { _battleInfoTab = i; _battleInfoScroll = Vector2.zero; }
+
+            var entries = new List<(string Title, string Body)>();
+            if (_battleInfoTab == 0)
+            {
+                entries.Add(("Mục tiêu của ải", StageCatalog.GetPuzzleDescription(_currentStageId)));
+                if (state.Units.Boss is UnitState boss)
+                    entries.Add((boss.Definition.DisplayName,
+                        $"HP {boss.Hp}/{boss.MaxHp} · ATK {boss.Definition.Attack} · Giáp {boss.Definition.Armor}\nHiệu ứng: {StatusSummary(boss)}"));
+                if (state.Units.Player is UnitState player)
+                    entries.Add(("Kẻ Lang Thang", $"HP {player.Hp}/{player.MaxHp} · AP {player.ActionPoints}/{state.Rules.ApPerTurn}\nHiệu ứng: {StatusSummary(player)}\nVòng lặp: {state.Knowledge.Deaths} · Chiêu Boss đã học: {state.Knowledge.KnownBossSkillCount}"));
+                if (!string.IsNullOrWhiteSpace(_combatBannerText)) entries.Add(("Diễn biến hiện tại", _combatBannerText));
+            }
+            else if (_battleInfoTab == 1)
+            {
+                var tactical = GetTacticalInformation();
+                entries.Add(tactical);
+                entries.Add(("Thao tác đang chọn", GetSelectedCommandTip()));
+                entries.Add(("Đọc vùng nguy hiểm", "Ô đỏ là vùng Boss chuẩn bị tấn công. Tận dụng địa hình che tầm nhìn, né telegraph và quan sát số lượt còn lại trước khi sàn nứt sập."));
+            }
+            else
+                entries.Add(("Diễn biến trong ải", _combatLog.Count == 0 ? "Chưa có sự kiện chiến đấu." : string.Join("\n\n", _combatLog)));
+
+            Rect view = new Rect(body.x, body.y + 46f, body.width, body.height - 46f);
+            float width = view.width - 20f;
+            float height = 4f;
+            foreach (var entry in entries) height += _modals.TextCardHeight(width, entry.Title, entry.Body) + 12f;
+            _battleInfoScroll = _modals.BeginScroll(view, _battleInfoScroll, new Rect(0, 0, width, height));
+            float y = 2f;
+            foreach (var entry in entries)
+            {
+                float h = _modals.TextCardHeight(width, entry.Title, entry.Body);
+                _modals.TextCard(new Rect(0, y, width, h), entry.Title, entry.Body);
+                y += h + 12f;
+            }
+            _modals.EndScroll();
+            _modals.Footer(modal, "Cuộn để đọc đầy đủ · [I] mở thông tin · [ESC] trở lại");
+            if (_modals.CloseButton(modal)) CloseUtilityModal();
         }
 
         private void DrawTopBar()
         {
             var state = _session.State;
-            var boss = state.Units.Boss;
             bool inDuel = state.Duel.IsActive;
-
-            float barX = inDuel ? 8f : 280f;
-            float barW = UiW - barX - 8f;
-            GUI.Box(new Rect(barX, 8, barW, 84), GUIContent.none, _panelStyle);
-
+            Rect panel = inDuel ? new Rect(12f, 12f, 1256f, 100f) : BattleHudView.HeaderPanel;
+            _hud.Panel(panel);
             if (_options.ShowDevStageBar)
             {
-                GUI.Label(new Rect(barX + 12, 14, 90, 22), "MÀN CHƠI:", _headerStyle);
                 for (int i = 0; i < StageIds.Length; i++)
-                {
-                    string sid = StageIds[i];
-                    var st = _currentStageId == sid ? _centerActiveBtnStyle : _centerBtnStyle;
-                    if (GUI.Button(new Rect(barX + 102 + i * 62, 12, 58, 26), $"Ải {i + 1}", st))
-                    {
-                        LoadStage(sid, playIntro: true);
-                    }
-                }
+                    if (_hud.Button(new Rect(panel.x + 18f + i * 58f, 23f, 52f, 26f), $"Ải {i + 1}", _currentStageId == StageIds[i]))
+                    { LoadStage(StageIds[i], playIntro: true); return; }
             }
-            else
-            {
-                GUI.Label(new Rect(barX + 12, 14, 410, 24), $"⚔ {state.Stage.DisplayName}", _headerStyle);
-            }
+            else GUI.Label(new Rect(panel.x + 18f, panel.y + 11f, panel.width - 488f, 24f), state.Stage.DisplayName, _hud.Heading);
+            float x = panel.xMax - 460f;
+            int known = state.Knowledge?.KnownBossSkillCount ?? 0;
+            if (_hud.Button(new Rect(x, 23f, 92f, 26f), $"Chiêu ({known})")) ToggleLearnedSkillsModal();
+            if (_hud.Button(new Rect(x + 98f, 23f, 74f, 26f), "Rewind")) ExecuteRewind();
+            if (_hud.Button(new Rect(x + 178f, 23f, 82f, 26f), "Chơi lại")) { LoadStage(_currentStageId, playIntro: false); return; }
+            if (_hud.Button(new Rect(x + 266f, 23f, 84f, 26f), "Cài đặt"))
+            { CloseAllModals(); _showSettingsModal = true; PlaySfx("ui_select"); }
+            if (_hud.Button(new Rect(x + 356f, 23f, 86f, 26f), "Tạm dừng")) TogglePause();
 
-            float rightEdge = barX + barW - 10f;
-            if (GUI.Button(new Rect(rightEdge - 96, 12, 96, 26), "⏸ PAUSE", _isPaused ? _centerActiveBtnStyle : _centerBtnStyle))
-            {
-                TogglePause();
-            }
-            if (GUI.Button(new Rect(rightEdge - 196, 12, 94, 26), "⚙ CÀI ĐẶT", _showSettingsModal ? _centerActiveBtnStyle : _centerBtnStyle))
-            {
-                CloseAllModals();
-                _showSettingsModal = true;
-                PlaySfx("ui_select");
-            }
-            if (GUI.Button(new Rect(rightEdge - 306, 12, 104, 26), "↻ RESET[X]", _centerBtnStyle))
-            {
-                LoadStage(_currentStageId, playIntro: false);
-            }
-            if (GUI.Button(new Rect(rightEdge - 390, 12, 78, 26), "↺ UNDO", _centerBtnStyle))
-            {
-                ExecuteRewind();
-            }
-            int knownCount = state.Knowledge?.KnownBossSkillCount ?? 0;
-            if (GUI.Button(new Rect(rightEdge - 516, 12, 120, 26), $"📖 CHIÊU ({knownCount})",
-                _showLearnedSkillsModal ? _centerActiveBtnStyle : _centerBtnStyle))
-            {
-                ToggleLearnedSkillsModal();
-            }
-
+            var boss = state.Units.Boss;
             if (boss != null)
             {
-                var bossPortrait = ArtCatalog.GetPortrait(boss.Definition.PortraitId);
-                GUI.DrawTexture(new Rect(barX + 12, 42, 42, 42), bossPortrait, ScaleMode.ScaleToFit);
-
-                string phaseTag = inDuel ? " [DUEL]" : " [BÀN CỜ]";
-                string armTag = boss.Definition.Armor > 0 ? $" · Giáp {boss.Definition.Armor}" : string.Empty;
-                string statusTag = FormatUnitStatusTags(boss);
-                GUI.Label(new Rect(barX + 62, 41, 355, 20),
-                    $"{boss.Definition.DisplayName}{phaseTag}{armTag}{statusTag}", _headerStyle);
-
-                Rect barBg = new Rect(barX + 62, 63, 330, 18);
-                DrawRect(barBg, new Color(0.18f, 0.08f, 0.08f, 1f));
-                float ratio = Mathf.Clamp01(boss.HpRatio);
-                DrawRect(new Rect(barBg.x, barBg.y, barBg.width * ratio, barBg.height),
-                    new Color(0.75f, 0.16f, 0.18f, 1f));
-                float mark70X = barBg.x + barBg.width * state.Rules.Phase2Threshold;
-                DrawRect(new Rect(mark70X, barBg.y - 2, 3, barBg.height + 4),
-                    new Color(0.95f, 0.82f, 0.30f, 1f));
-                GUI.Label(new Rect(barBg.x + 8, barBg.y - 1, barBg.width, 20),
-                    $"HP BOSS: {boss.Hp} / {boss.MaxHp}  (Phase 2 < 70%)", _boldLabelStyle);
+                _hud.Portrait(new Rect(panel.x + 18f, 57f, 42f, 42f), ArtCatalog.GetPortrait(boss.Definition.PortraitId));
+                float nameX = panel.x + 70f;
+                float width = inDuel ? 500f : 396f;
+                GUI.Label(new Rect(nameX, 53f, width, 23f), boss.Definition.DisplayName, _hud.Bold);
+                Rect hp = new Rect(nameX, 82f, width, 14f);
+                _hud.Meter(hp, boss.Hp, boss.MaxHp, BattleHudView.BossHealth,
+                    inDuel ? -1f : state.Rules.Phase2Threshold);
+                GUI.Label(new Rect(hp.x, hp.y - 1f, hp.width, 16f), $"{boss.Hp} / {boss.MaxHp} HP", _centerBoldStyle);
+                if (!inDuel) GUI.Label(new Rect(nameX, 98f, width, 11f), "Vạch đồng: ngưỡng Duel 70%", _hud.Small);
             }
-
-            float descX = barX + 412f;
-            string bannerLine = _enemyBeatTimer > 0f
-                ? "⚔ LƯỢT CỦA BOSS — ĐÃ THỰC THI Ý ĐỒ!"
-                : _combatBannerText;
-            string puzzleDesc = StageCatalog.GetPuzzleDescription(_currentStageId);
-            GUI.Label(new Rect(descX, 40, barX + barW - descX - 10f, 48),
-                $"★ {puzzleDesc}\n► {bannerLine}", _labelStyle);
+            float infoX = inDuel ? 654f : 786f;
+            string phase = inDuel ? $"DUEL · VÒNG {state.Duel.State.Round}" : $"BÀN CỜ · LƯỢT {state.Turn.TurnIndex}/{state.Stage.TurnLimit}";
+            GUI.Label(new Rect(infoX, 55f, 350f, 17f), phase, _modals.Kicker);
+            string notice = _enemyBeatTimer > 0f ? "Boss vừa thực thi đòn đánh. Hãy quan sát địa hình và telegraph tiếp theo." : _combatBannerText;
+            GUI.Label(new Rect(infoX, 76f, 350f, 30f), notice, _hud.Muted);
+            if (_hud.Button(new Rect(panel.xMax - 114f, 64f, 96f, 32f), "Thông tin [I]")) OpenBattleInfo();
         }
 
         private static string FormatUnitStatusTags(UnitState unit)
@@ -1855,156 +1846,71 @@ namespace BTH.Game
         {
             var state = _session.State;
             var player = state.Units.Player;
-
-            Rect panel = new Rect(8, 8, 264, UiH - 16);
-            GUI.Box(panel, GUIContent.none, _panelStyle);
-
-            GUI.Label(new Rect(20, 16, 240, 24), "HOODED WANDERER", _headerStyle);
-
-            Rect portBox = new Rect(20, 44, 78, 78);
-            DrawRect(portBox, new Color(0.28f, 0.24f, 0.18f, 1f));
-            GUI.DrawTexture(new Rect(portBox.x + 3, portBox.y + 3, portBox.width - 6, portBox.height - 6),
-                ArtCatalog.GetPortrait("wanderer"), ScaleMode.ScaleToFit);
-
+            _hud.Panel(BattleHudView.PlayerPanel);
+            GUI.Label(new Rect(28f, 24f, 240f, 16f), "NGƯỜI LỮ HÀNH", _modals.Kicker);
+            GUI.Label(new Rect(28f, 43f, 240f, 28f), "Kẻ Lang Thang", _hud.Title);
+            _hud.Portrait(new Rect(28f, 79f, 64f, 64f), ArtCatalog.GetPortrait("wanderer"));
             if (player != null)
             {
-                GUI.Label(new Rect(106, 42, 155, 20), $"LV 12  |  ATK {player.Definition.Attack}", _boldLabelStyle);
-
-                Rect hpBg = new Rect(106, 65, 152, 16);
-                DrawRect(hpBg, new Color(0.22f, 0.08f, 0.10f, 1f));
-                DrawRect(new Rect(hpBg.x, hpBg.y, hpBg.width * Mathf.Clamp01(player.HpRatio), hpBg.height),
-                    new Color(0.82f, 0.18f, 0.22f, 1f));
-                GUI.Label(new Rect(hpBg.x + 6, hpBg.y - 2, hpBg.width, 18), $"HP: {player.Hp} / {player.MaxHp} ♦", _boldLabelStyle);
-
-                Rect mpBg = new Rect(106, 86, 152, 15);
-                DrawRect(mpBg, new Color(0.08f, 0.14f, 0.26f, 1f));
-                DrawRect(new Rect(mpBg.x, mpBg.y, mpBg.width, mpBg.height),
-                    new Color(0.22f, 0.52f, 0.88f, 1f));
-                GUI.Label(new Rect(mpBg.x + 6, mpBg.y - 2, mpBg.width, 18), "MP: 3 / 3 ❖", _boldLabelStyle);
-
-                string apDiamonds = player.ActionPoints >= 2 ? "◆ ◆" : (player.ActionPoints == 1 ? "◆ ◇" : "◇ ◇");
-                GUI.Label(new Rect(106, 105, 155, 20), $"AP: {player.ActionPoints} / {state.Rules.ApPerTurn}  {apDiamonds}", _headerStyle);
+                GUI.Label(new Rect(104f, 77f, 166f, 20f), $"ATK {player.Definition.Attack}  ·  Giáp {player.Definition.Armor}", _hud.Small);
+                Rect hp = new Rect(104f, 101f, 166f, 17f);
+                _hud.Meter(hp, player.Hp, player.MaxHp, BattleHudView.PlayerHealth);
+                GUI.Label(hp, $"{player.Hp} / {player.MaxHp}", _centerBoldStyle);
+                _hud.ActionPoints(new Rect(104f, 123f, 166f, 22f), player.ActionPoints, state.Rules.ApPerTurn);
             }
+            _hud.Rule(new Rect(28f, 155f, 244f, 1f));
+            GUI.Label(new Rect(28f, 163f, 116f, 19f), $"Lượt {state.Turn.TurnIndex} / {state.Stage.TurnLimit}", _hud.Bold);
+            GUI.Label(new Rect(154f, 164f, 118f, 18f), state.Turn.Phase == TurnPhase.Player ? "Đến lượt bạn" : "Boss hành động", _hud.Small);
+            GUI.Label(new Rect(28f, 184f, 244f, 15f), StatusSummary(player), _hud.Small);
 
-            GUI.Label(new Rect(20, 132, 240, 20), "STATUS:", _headerStyle);
-            string phaseText = $"Turn: {state.Turn.TurnIndex} / {state.Stage.TurnLimit}  ({state.Turn.Phase})";
-            GUI.Label(new Rect(20, 152, 240, 20), phaseText, _boldLabelStyle);
+            _hud.Panel(BattleHudView.CommandsPanel);
+            GUI.Label(new Rect(28f, 226f, 244f, 18f), "LỆNH CHIẾN ĐẤU", _modals.Kicker);
+            bool previous = GUI.enabled;
+            bool turn = state.Turn.Phase == TurnPhase.Player && !state.IsOver && player != null && !player.IsStaggered;
+            bool move = turn && !player.HasMovedThisTurn && !player.IsRooted && state.Turn.CanSpend(player.Id, 1);
+            bool act = turn && !player.HasActedThisTurn && state.Turn.CanSpend(player.Id, 1);
+            float y = 252f;
+            GUI.enabled = previous && move;
+            if (_hud.Command(new Rect(28f, y, 244f, 28f), "Di chuyển", "[G]", _cmdMode == PlayerCommandMode.Move,
+                player?.HasMovedThisTurn == true ? "Đã đi" : "")) SetCommandMode(PlayerCommandMode.Move);
+            y += 30f;
+            GUI.enabled = previous && act;
+            if (_hud.Command(new Rect(28f, y, 244f, 28f), "Chém thường", "[S]", _cmdMode == PlayerCommandMode.Attack)) SetCommandMode(PlayerCommandMode.Attack);
+            y += 30f;
+            if (_hud.Command(new Rect(28f, y, 244f, 28f), "Trảm Tốc", "[1]", _cmdMode == PlayerCommandMode.Skill1)) SetCommandMode(PlayerCommandMode.Skill1);
+            y += 30f;
+            int burst = player?.GetCooldown("necrotic-burst") ?? 0;
+            GUI.enabled = previous && act && burst == 0;
+            if (_hud.Command(new Rect(28f, y, 244f, 28f), "Bùng Nổ Hoại Tử", "[2]", _cmdMode == PlayerCommandMode.Skill2, burst > 0 ? $"{burst}T" : "")) SetCommandMode(PlayerCommandMode.Skill2);
+            y += 30f;
+            int step = player?.GetCooldown("temporal-step") ?? 0;
+            GUI.enabled = previous && act && step == 0;
+            if (_hud.Command(new Rect(28f, y, 244f, 28f), "Bước Nhảy Thời Gian", "[E]", _cmdMode == PlayerCommandMode.Skill3, step > 0 ? $"{step}T" : "")) SetCommandMode(PlayerCommandMode.Skill3);
+            y += 30f;
+            GUI.enabled = previous && act;
+            if (_hud.Command(new Rect(28f, y, 244f, 28f), "Hộ Kiếm", "[D]", false)) ExecuteGuard();
+            y += 30f;
+            GUI.enabled = previous && state.Snapshots.CanRewind;
+            if (_hud.Command(new Rect(28f, y, 244f, 28f), "Tua ngược", "[R]", false)) ExecuteRewind();
+            y += 30f;
+            GUI.enabled = previous && state.Turn.Phase == TurnPhase.Player && !state.IsOver;
+            if (_hud.Command(new Rect(28f, y, 244f, 28f), "Kết thúc lượt", "[Space]", true)) ExecuteEndTurn();
+            GUI.enabled = previous;
 
-            string statusLine = "Hiệu ứng: Không";
-            if (player != null && player.Statuses.Count > 0)
-            {
-                var names = new List<string>();
-                foreach (var st in player.Statuses.Effects)
-                {
-                    names.Add($"{st.Id.Value}({player.Statuses.GetRemaining(st.Id)}T)");
-                }
-                statusLine = "Hiệu ứng: " + string.Join(", ", names);
-            }
-            GUI.Label(new Rect(20, 172, 240, 20), statusLine, _labelStyle);
-            DrawRunKnowledge(new Rect(20, 192, 240, 20), state.Knowledge);
-
-            GUI.Label(new Rect(20, 218, 240, 22), "ACTIONS:", _headerStyle);
-            float by = 244f;
-            float bh = 31f;
-            float gap = 35f;
-
-            bool prevEnabled = GUI.enabled;
-            bool isPlayerTurn = state.Turn.Phase == TurnPhase.Player && !state.IsOver && player != null && !player.IsStaggered;
-            bool canMove = isPlayerTurn && !player.HasMovedThisTurn && !player.IsRooted && state.Turn.CanSpend(player.Id, 1);
-            bool canAct = isPlayerTurn && !player.HasActedThisTurn && state.Turn.CanSpend(player.Id, 1);
-            int cdBurst = player?.GetCooldown("necrotic-burst") ?? 0;
-            int cdStep = player?.GetCooldown("temporal-step") ?? 0;
-
-            GUI.enabled = prevEnabled && canMove;
-            string moveLabel = (player != null && player.HasMovedThisTurn) ? "➡  Move [ĐÃ ĐI]              [G]" : "➡  Move                        [G]";
-            if (GUI.Button(new Rect(20, by, 240, bh), moveLabel,
-                _cmdMode == PlayerCommandMode.Move ? _activeBtnStyle : _btnStyle))
-            {
-                SetCommandMode(PlayerCommandMode.Move);
-            }
-            by += gap;
-
-            GUI.enabled = prevEnabled && canAct;
-            if (GUI.Button(new Rect(20, by, 240, bh), "⚔  Slash                       [S]",
-                _cmdMode == PlayerCommandMode.Attack ? _activeBtnStyle : _btnStyle))
-            {
-                SetCommandMode(PlayerCommandMode.Attack);
-            }
-            by += gap;
-
-            if (GUI.Button(new Rect(20, by, 240, bh), "✦  Swift Slash                 [1]",
-                _cmdMode == PlayerCommandMode.Skill1 ? _activeBtnStyle : _btnStyle))
-            {
-                SetCommandMode(PlayerCommandMode.Skill1);
-            }
-            by += gap;
-
-            GUI.enabled = prevEnabled && canAct && cdBurst == 0;
-            string burstLabel = cdBurst > 0 ? $"☣  Necrotic Burst [CD:{cdBurst}T]      [2]" : "☣  Necrotic Burst              [2]";
-            if (GUI.Button(new Rect(20, by, 240, bh), burstLabel,
-                _cmdMode == PlayerCommandMode.Skill2 ? _activeBtnStyle : _btnStyle))
-            {
-                SetCommandMode(PlayerCommandMode.Skill2);
-            }
-            by += gap;
-
-            GUI.enabled = prevEnabled && canAct && cdStep == 0;
-            string stepLabel = cdStep > 0 ? $"⌛  Temporal Step [CD:{cdStep}T]       [E]" : "⌛  Temporal Step               [E]";
-            if (GUI.Button(new Rect(20, by, 240, bh), stepLabel,
-                _cmdMode == PlayerCommandMode.Skill3 ? _activeBtnStyle : _btnStyle))
-            {
-                SetCommandMode(PlayerCommandMode.Skill3);
-            }
-            by += gap;
-
-            GUI.enabled = prevEnabled && canAct;
-            if (GUI.Button(new Rect(20, by, 240, bh), "🛡  Guard                       [D]", _btnStyle))
-            {
-                ExecuteGuard();
-            }
-            by += gap;
-
-            GUI.enabled = prevEnabled && state.Snapshots.CanRewind;
-            if (GUI.Button(new Rect(20, by, 240, bh), "↺  Rewind                      [R]", _btnStyle))
-            {
-                ExecuteRewind();
-            }
-            by += gap;
-
-            GUI.enabled = prevEnabled && state.Turn.Phase == TurnPhase.Player && !state.IsOver;
-            if (GUI.Button(new Rect(20, by, 240, bh), "⏭  End Turn                [Space]", _btnStyle))
-            {
-                ExecuteEndTurn();
-            }
-            GUI.enabled = prevEnabled;
-            by += gap + 4f;
-
-            GUI.Label(new Rect(20, by, 240, 20), "THÔNG TIN & GỢI Ý:", _headerStyle);
-            by += 20f;
-            if (_hoverCoord.IsValid && state.Grid.InBounds(_hoverCoord))
-            {
-                var cState = state.Grid.Get(_hoverCoord);
-                var tSpec = TerrainCatalog.Get(cState.Terrain);
-                string collapseInfo = cState.TurnsUntilCollapse > 0 ? $" [Sập sau {cState.TurnsUntilCollapse} lượt]" : "";
-                GUI.Label(new Rect(20, by, 240, 82),
-                    $"Ô ({_hoverCoord.X},{_hoverCoord.Y}): {tSpec.DisplayName}{collapseInfo}\n• {tSpec.TacticalDescription}",
-                    _labelStyle);
-            }
-            else
-            {
-                GUI.Label(new Rect(20, by, 240, 82), GetSelectedCommandTip(), _labelStyle);
-            }
-
+            _hud.Panel(BattleHudView.InfoPanel);
+            GUI.Label(new Rect(28f, 530f, 166f, 18f), "THÔNG TIN CHIẾN THUẬT", _modals.Kicker);
+            if (_hud.Button(new Rect(204f, 526f, 68f, 25f), "Chi tiết")) OpenBattleInfo(1);
+            var info = GetTacticalInformation();
+            GUI.Label(new Rect(28f, 557f, 244f, 20f), info.Title, _hud.Bold);
+            GUI.Label(new Rect(28f, 582f, 244f, 43f), info.Body, _hud.Body);
+            _hud.Rule(new Rect(28f, 634f, 244f, 1f));
+            GUI.Label(new Rect(28f, 644f, 244f, 17f), "BOSS ĐANG CHUẨN BỊ", _modals.Kicker);
+            string next = "Quan sát vùng telegraph trên bàn cờ.";
             var boss = state.Units.Boss;
-            if (!state.IsOver && boss != null && state.Telegraph.TryGet(boss.Id, out var intent) &&
-                _session.Skills.TryGet(intent.SkillId, out var skill))
-            {
-                bool known = state.Knowledge.HasSeenBossSkill(skill.Id);
-                string telegraphLabel = known
-                    ? $"Boss chuẩn bị · Đã học\n{skill.DisplayName} (Hệ {skill.Element.Value})"
-                    : "Boss chuẩn bị · Chiêu mới\n??? (Chưa chứng kiến)";
-                GUI.Label(new Rect(20, 652, 240, 44), telegraphLabel, _labelStyle);
-            }
+            if (!state.IsOver && boss != null && state.Telegraph.TryGet(boss.Id, out var intent) && _session.Skills.TryGet(intent.SkillId, out var skill))
+                next = state.Knowledge.HasSeenBossSkill(skill.Id) ? skill.DisplayName : "??? · Chiêu chưa giải mã";
+            GUI.Label(new Rect(28f, 665f, 244f, 21f), next, _hud.Bold);
+            GUI.Label(new Rect(28f, 690f, 244f, 14f), $"Vòng lặp {state.Knowledge.Deaths}   ·   {state.Knowledge.KnownBossSkillCount} chiêu đã biết", _hud.Small);
         }
 
         private string GetSelectedCommandTip()
@@ -2028,79 +1934,61 @@ namespace BTH.Game
 
         private void DrawCombatLogStrip()
         {
-            if (_combatLog.Count == 0) return;
-            Rect strip = new Rect(UiW - 376, UiH - 96, 368, 88);
-            GUI.Box(strip, GUIContent.none, _panelStyle);
-            GUI.Label(new Rect(strip.x + 10, strip.y + 4, 240, 18), "NHẬT KÝ CHIẾN ĐẤU:", _headerStyle);
-            string body = string.Join("\n", _combatLog);
-            GUI.Label(new Rect(strip.x + 10, strip.y + 24, strip.width - 20, 60), body, _labelStyle);
+            Rect panel = BattleHudView.LogPanel;
+            _hud.Panel(panel);
+            GUI.Label(new Rect(panel.x + 16f, panel.y + 9f, 300f, 18f), "NHẬT KÝ CHIẾN ĐẤU", _modals.Kicker);
+            if (_hud.Button(new Rect(panel.xMax - 148f, panel.y + 8f, 132f, 25f), "Xem nhật ký")) OpenBattleInfo(2);
+            int start = Mathf.Max(0, _combatLog.Count - 2);
+            float y = panel.y + 33f;
+            if (_combatLog.Count == 0) GUI.Label(new Rect(panel.x + 16f, y, panel.width - 32f, 20f), "Hành trình đang chờ bước chân tiếp theo.", _hud.Small);
+            for (int i = start; i < _combatLog.Count; i++, y += 18f)
+                GUI.Label(new Rect(panel.x + 16f, y, panel.width - 32f, 18f), _combatLog[i], _hud.Small);
         }
 
         private void DrawBoardWorldLabels()
         {
             if (_mainCam == null) return;
             var state = _session.State;
-            float sx = UiW / Mathf.Max(1f, Screen.width);
-            float sy = UiH / Mathf.Max(1f, Screen.height);
-
+            Rect board = BattleHudView.BoardRect;
+            GUI.BeginGroup(board);
             for (int y = 0; y < state.Grid.Height; y++)
             {
                 for (int x = 0; x < state.Grid.Width; x++)
                 {
-                    var c = new GridCoord(x, y);
-                    var cell = state.Grid.Get(c);
-                    Vector3 sp = _mainCam.WorldToScreenPoint(CoordToWorld(c));
-                    if (sp.z < 0) continue;
-                    float guiX = sp.x * sx;
-                    float guiY = (Screen.height - sp.y) * sy;
-
-                    if (cell.TurnsUntilCollapse > 0)
-                    {
-                        GUI.Box(new Rect(guiX - 28, guiY + 12, 56, 17), $"NỨT:{cell.TurnsUntilCollapse}T", _smallBadgeStyle);
-                    }
-                    else if (cell.Terrain == TerrainId.Chest)
-                    {
-                        GUI.Box(new Rect(guiX - 28, guiY + 12, 56, 17), "RƯƠNG", _badgeWinStyle);
-                    }
-                    else if (cell.IsHazard)
-                    {
-                        GUI.Box(new Rect(guiX - 26, guiY + 12, 52, 16), $"-{cell.HazardDamagePerTurn}HP", _badgeLoseStyle);
-                    }
+                    var cell = state.Grid.Get(new GridCoord(x, y));
+                    Vector3 screen = _mainCam.WorldToScreenPoint(CoordToWorld(new GridCoord(x, y)));
+                    if (screen.z < 0) continue;
+                    Vector2 ui = BattleHudView.ScreenToUi(new Vector2(screen.x, Screen.height - screen.y), Screen.width, Screen.height) - board.position;
+                    if (cell.TurnsUntilCollapse > 0) _hud.Tag(new Rect(ui.x - 18f, ui.y + 10f, 36f, 14f), $"{cell.TurnsUntilCollapse}T", BattleHudView.Gold);
+                    else if (cell.Terrain == TerrainId.Chest) _hud.Tag(new Rect(ui.x - 20f, ui.y + 10f, 40f, 14f), "Rương", BattleHudView.Gold);
+                    else if (cell.IsHazard) _hud.Tag(new Rect(ui.x - 17f, ui.y + 10f, 34f, 14f), $"−{cell.HazardDamagePerTurn} HP", BattleHudView.BossHealth);
                 }
             }
-
-            foreach (var u in state.Units.All)
+            foreach (var unit in state.Units.All)
             {
-                if (!_unitAnimators.TryGetValue(u.Id, out var anim) || anim == null) continue;
-                Vector3 topWorld = anim.transform.position + new Vector3(0f, u.SizeY > 1 ? 1.32f : 0.72f, 0f);
-                Vector3 sp = _mainCam.WorldToScreenPoint(topWorld);
-                if (sp.z < 0) continue;
-                float guiX = sp.x * sx;
-                float guiY = (Screen.height - sp.y) * sy;
-
-                Rect bar = new Rect(guiX - 30, guiY - 10, 60, 9);
-                DrawRect(bar, new Color(0.1f, 0.1f, 0.12f, 0.9f));
-                Color hpCol = u.Faction == UnitFaction.Player
-                    ? new Color(0.25f, 0.85f, 0.38f, 1f)
-                    : new Color(0.92f, 0.24f, 0.24f, 1f);
-                DrawRect(new Rect(bar.x + 1, bar.y + 1, (bar.width - 2) * Mathf.Clamp01(u.HpRatio), bar.height - 2),
-                    hpCol);
-                GUI.Label(new Rect(guiX - 32, guiY - 26, 64, 16), $"{u.Hp}/{u.MaxHp}", _smallBadgeStyle);
+                if (!_unitAnimators.TryGetValue(unit.Id, out var anim) || anim == null) continue;
+                Vector3 top = anim.transform.position + new Vector3(0f, unit.SizeX > 1 ? 1.32f : 0.72f, 0f);
+                Vector3 screen = _mainCam.WorldToScreenPoint(top);
+                if (screen.z < 0) continue;
+                Vector2 ui = BattleHudView.ScreenToUi(new Vector2(screen.x, Screen.height - screen.y), Screen.width, Screen.height) - board.position;
+                _hud.Meter(new Rect(ui.x - 27f, ui.y - 7f, 54f, 7f), unit.Hp, unit.MaxHp,
+                    unit.Faction == UnitFaction.Player ? BattleHudView.PlayerHealth : BattleHudView.BossHealth);
+                GUI.Label(new Rect(ui.x - 30f, ui.y - 22f, 60f, 14f), $"{unit.Hp}/{unit.MaxHp}", _centerBoldStyle);
             }
-
-            var popups = _vfxManager.ActivePopups;
-            Color prevColor = GUI.contentColor;
-            for (int i = 0; i < popups.Count; i++)
+            if (_vfxManager != null)
             {
-                var p = popups[i];
-                Vector3 sp = _mainCam.WorldToScreenPoint(p.WorldPos);
-                if (sp.z < 0) continue;
-                float guiX = sp.x * sx;
-                float guiY = (Screen.height - sp.y) * sy;
-                GUI.contentColor = p.Color;
-                GUI.Label(new Rect(guiX - 95, guiY - 14, 190, 26), p.Text, _popupStyle);
+                Color previous = GUI.contentColor;
+                foreach (var popup in _vfxManager.ActivePopups)
+                {
+                    Vector3 screen = _mainCam.WorldToScreenPoint(popup.WorldPos);
+                    if (screen.z < 0) continue;
+                    Vector2 ui = BattleHudView.ScreenToUi(new Vector2(screen.x, Screen.height - screen.y), Screen.width, Screen.height) - board.position;
+                    GUI.contentColor = popup.Color;
+                    GUI.Label(new Rect(ui.x - 95f, ui.y - 14f, 190f, 26f), popup.Text, _popupStyle);
+                }
+                GUI.contentColor = previous;
             }
-            GUI.contentColor = prevColor;
+            GUI.EndGroup();
         }
 
         private void DrawDuelScreen()
@@ -2111,12 +1999,12 @@ namespace BTH.Game
             var boss = state.Units.Boss;
             if (duel == null || player == null || boss == null) return;
 
-            Rect arena = new Rect(8, 96, UiW - 16, UiH - 104);
+            Rect arena = new Rect(12f, 124f, UiW - 24f, UiH - 136f);
             var bgTex = ArtCatalog.GetBackground(duel.Definition.BackgroundId);
             GUI.DrawTexture(arena, bgTex, ScaleMode.StretchToFill);
             DrawRect(arena, new Color(0.03f, 0.03f, 0.06f, 0.22f));
 
-            Rect bannerRect = new Rect(arena.x + 16, arena.y + 10, arena.width - 32, 76);
+            Rect bannerRect = new Rect(arena.x + 16, arena.y + 10, arena.width - 32, 82);
             GUI.Box(bannerRect, GUIContent.none, _panelStyle);
 
             string bossSkillName = duel.State.BossSkillId;
@@ -2126,21 +2014,21 @@ namespace BTH.Game
             }
             bool isBossSkillKnown = state.Knowledge.HasSeenBossSkill(duel.State.BossSkillId);
             string bossHeader = isBossSkillKnown
-                ? $"⚔ PHASE 2: DUEL MODE — VÒNG {duel.State.Round}  |  BOSS: [{bossSkillName.ToUpperInvariant()}] (UY LỰC {duel.State.BossPower} | HỆ {duel.State.BossElement.Value} · ĐÃ HỌC)"
-                : $"⚔ PHASE 2: DUEL MODE — VÒNG {duel.State.Round}  |  BOSS: [ ??? ] (UY LỰC ??? | HỆ ??? · CHƯA GIẢI MÃ)";
+                ? $"Vòng {duel.State.Round} · {bossSkillName} · Uy lực {duel.State.BossPower} · {duel.State.BossElement.Value}"
+                : $"Vòng {duel.State.Round} · Chiêu thức chưa giải mã (???)";
             string defaultSubtitle = isBossSkillKnown
                 ? "Chiêu Boss đã được giải mã! Tự phán đoán khắc chế hoặc bấm [💡 Gợi ý] để xem cảnh báo Thắng/Hòa/Thua."
                 : "Chiêu thức chưa từng gặp! Hãy tung 1 chiêu đối kháng để giải mã thông tin & lưu vào Chiêu đã học.";
 
             GUI.Label(new Rect(bannerRect.x + 14, bannerRect.y + 8, bannerRect.width - 380, 26),
                 bossHeader, _headerStyle);
-            GUI.Label(new Rect(bannerRect.x + 14, bannerRect.y + 38, bannerRect.width - 380, 28),
+            GUI.Label(new Rect(bannerRect.x + 14, bannerRect.y + 38, bannerRect.width - 380, 38),
                 string.IsNullOrEmpty(_lastDuelRoundNotice)
                     ? defaultSubtitle
                     : _lastDuelRoundNotice,
-                _boldLabelStyle);
+                _labelStyle);
 
-            string hintBtnText = _showDuelHint ? "💡 GỢI Ý: BẬT [H]" : "💡 GỢI Ý: TẮT [H]";
+            string hintBtnText = _showDuelHint ? "Gợi ý: Bật [H]" : "Gợi ý: Tắt [H]";
             if (GUI.Button(new Rect(bannerRect.xMax - 352, bannerRect.y + 18, 168, 38),
                 hintBtnText, _showDuelHint ? _centerActiveBtnStyle : _centerBtnStyle))
             {
@@ -2149,7 +2037,7 @@ namespace BTH.Game
 
             int knownCount = state.Knowledge?.KnownBossSkillCount ?? 0;
             if (GUI.Button(new Rect(bannerRect.xMax - 176, bannerRect.y + 18, 164, 38),
-                $"📖 CHIÊU ĐÃ HỌC ({knownCount})", _showLearnedSkillsModal ? _centerActiveBtnStyle : _centerBtnStyle))
+                $"Chiêu đã học ({knownCount})", _showLearnedSkillsModal ? _centerActiveBtnStyle : _centerBtnStyle))
             {
                 ToggleLearnedSkillsModal();
             }
@@ -2208,7 +2096,7 @@ namespace BTH.Game
                 string counterSummary;
                 if (!isBossSkillKnown)
                 {
-                    counterSummary = "🔒 CHƯA CÓ KÝ ỨC VỀ CHIÊU NÀY (???): Hãy Clash 1 lần để giải mã Tên/Hệ/Uy lực — sau khi đã học, [💡 Gợi ý] mới mở phân tích Thắng/Thua!";
+                    counterSummary = "Chiêu Boss chưa được giải mã (???). Clash một vòng để ghi nhớ tên, hệ và uy lực.";
                 }
                 else
                 {
@@ -2220,11 +2108,11 @@ namespace BTH.Game
                         {
                             displayNames.Add(_session.Skills.TryGet(learnedCounters[i], out var sk) ? sk.DisplayName : learnedCounters[i]);
                         }
-                        counterSummary = $"★ GỢI Ý & KÝ ỨC ĐÃ HỌC: Đã từng khắc chế [{bossSkillName}] bằng: {string.Join(", ", displayNames)}";
+                        counterSummary = $"Khắc chế đã học: {string.Join(", ", displayNames)}";
                     }
                     else
                     {
-                        counterSummary = $"💡 GỢI Ý ĐANG BẬT: Cảnh báo Thắng/Hòa/Thua đã mở · Chưa ghi nhớ khắc chế cho [{bossSkillName}] (Thắng 1 lần để lưu vào Sổ tay!)";
+                        counterSummary = "Đã mở dự báo Thắng/Hòa/Thua. Thắng một vòng để lưu chiêu khắc chế vào sổ tay.";
                     }
                 }
                 GUI.Label(new Rect(hintStrip.x + 12, hintStrip.y + 4, hintStrip.width - 24, 22), counterSummary, _boldLabelStyle);
@@ -2297,7 +2185,7 @@ namespace BTH.Game
                 }
 
                 if (GUI.Button(new Rect(card.x + 12, card.y + 114, card.width - 24, 32),
-                    $"⚡ TUNG CHIÊU ĐỐI KHÁNG [{i + 1}]", _centerActiveBtnStyle))
+                    $"Tung chiêu [{i + 1}]", _centerActiveBtnStyle))
                 {
                     _session.TryExecute(ActionRequest.ClashSkill(player.Id, opt.SkillId));
                 }
@@ -2306,223 +2194,132 @@ namespace BTH.Game
 
         private void DrawPauseModal()
         {
-            DrawRect(new Rect(0, 0, UiW, UiH), new Color(0.01f, 0.01f, 0.03f, 0.72f));
-            Rect modal = new Rect(UiW * 0.5f - 220f, UiH * 0.5f - 250f, 440f, 500f);
-            GUI.Box(modal, GUIContent.none, _panelStyle);
-            DrawRect(new Rect(modal.x, modal.y, modal.width, 3), new Color(0.90f, 0.76f, 0.35f, 0.95f));
-
-            GUI.Label(new Rect(modal.x + 20, modal.y + 14, modal.width - 40, 28), "⏸ TẠM DỪNG TRÒ CHƠI", _headerStyle);
-
+            Rect modal = new Rect(340f, 48f, 600f, 624f);
             string stageName = _session?.State?.Stage?.DisplayName ?? _currentStageId;
-            int deaths = _session?.Knowledge?.Deaths ?? 0;
             int knownSkills = _session?.Knowledge?.KnownBossSkillCount ?? 0;
-            GUI.Label(new Rect(modal.x + 20, modal.y + 44, modal.width - 40, 24),
-                $"{stageName}  ·  Vòng lặp: {deaths}  |  Chiêu đã biết: {knownSkills}", _mutedLabelStyle);
-
-            float bx = modal.x + 28f;
-            float bw = modal.width - 56f;
-            float y = modal.y + 80f;
-
-            if (GUI.Button(new Rect(bx, y, bw, 40), "▶  TIẾP TỤC CHƠI [ESC]", _centerActiveBtnStyle))
+            if (_modals.BeginWindow(modal, "KHOẢNH KHẮC TĨNH LẶNG", "Tạm dừng hành trình", stageName))
             {
                 TogglePause();
+                return;
             }
+            Rect body = _modals.Content(modal);
+            float bx = body.x;
+            float bw = body.width;
+            float y = body.y;
+            if (_modals.Button(new Rect(bx, y, bw, 40f), "Tiếp tục chơi [ESC]", true)) { TogglePause(); return; }
             y += 48f;
-
-            if (GUI.Button(new Rect(bx, y, bw, 36), $"📖  SỔ TAY CHIÊU ĐÃ HỌC ({knownSkills}) [K]", _centerBtnStyle))
-            {
-                ToggleLearnedSkillsModal();
-            }
+            if (_modals.Button(new Rect(bx, y, bw, 36f), $"Chiêu đã học ({knownSkills}) [K]")) ToggleLearnedSkillsModal();
             y += 44f;
-
-            if (GUI.Button(new Rect(bx, y, bw, 36), "❓  HƯỚNG DẪN CHƠI & PHÍM TẮT", _centerBtnStyle))
-            {
-                ToggleTutorialModal();
-            }
+            if (_modals.Button(new Rect(bx, y, bw, 36f), "Hướng dẫn & phím tắt")) ToggleTutorialModal();
             y += 44f;
-
             bool canRewind = _screenState == AppScreenState.Playing && _session?.State?.Snapshots?.CanRewind == true;
             bool prevEnabled = GUI.enabled;
             GUI.enabled = prevEnabled && canRewind;
-            if (GUI.Button(new Rect(bx, y, bw, 36), "↺  TUA NGƯỢC CHECKPOINT [R]", _centerBtnStyle))
+            if (_modals.Button(new Rect(bx, y, bw, 36f), "Tua ngược checkpoint [R]"))
             {
                 SetPaused(false);
                 ExecuteRewind();
+                GUI.enabled = prevEnabled;
+                return;
             }
             GUI.enabled = prevEnabled;
             y += 44f;
-
-            if (GUI.Button(new Rect(bx, y, bw, 36), "↻  CHƠI LẠI ẢI NÀY (GIỮ KÝ ỨC CHIÊU)", _centerBtnStyle))
+            if (_modals.Button(new Rect(bx, y, bw, 36f), "Chơi lại ải này · Giữ ký ức"))
             {
                 LoadStage(_currentStageId, playIntro: false);
+                return;
             }
             y += 44f;
-
-            if (GUI.Button(new Rect(bx, y, bw, 36), "↻  CHƠI LẠI TỪ ĐẦU (RESET KÝ ỨC)", _centerBtnStyle))
+            if (_modals.Button(new Rect(bx, y, bw, 36f), "Chơi lại từ đầu · Xóa ký ức"))
             {
                 ResetRun();
+                return;
             }
             y += 44f;
-
-            if (GUI.Button(new Rect(bx, y, bw, 36), "⚙  CÀI ĐẶT (SETTINGS)", _centerBtnStyle))
+            if (_modals.Button(new Rect(bx, y, bw, 36f), "Cài đặt"))
             {
                 CloseAllModals();
                 _showSettingsModal = true;
                 PlaySfx("ui_select");
             }
             y += 44f;
-
-            if (GUI.Button(new Rect(bx, y, bw, 36), "🏠  VỀ MENU CHÍNH", _centerBtnStyle))
-            {
-                EnterMainMenu();
-            }
+            if (_modals.Button(new Rect(bx, y, bw, 36f), "Về sảnh chờ")) EnterMainMenu();
+            _modals.Footer(modal, $"{_session?.Knowledge?.Deaths ?? 0} vòng lặp  ·  {knownSkills} chiêu Boss đã biết");
         }
 
         private void DrawLearnedSkillsModal()
         {
-            DrawRect(new Rect(0, 0, UiW, UiH), new Color(0.01f, 0.01f, 0.03f, 0.72f));
-            Rect modal = new Rect(UiW * 0.5f - 370f, 64f, 740f, 592f);
-            GUI.Box(modal, GUIContent.none, _panelStyle);
-            DrawRect(new Rect(modal.x, modal.y, modal.width, 3), new Color(0.55f, 0.36f, 0.85f, 0.95f));
-
-            GUI.Label(new Rect(modal.x + 20, modal.y + 14, 560, 28),
-                "📖 SỔ TAY KÝ ỨC VÒNG LẶP — CHIÊU ĐÃ HỌC", _headerStyle);
-            if (GUI.Button(new Rect(modal.xMax - 92, modal.y + 12, 74, 28), "Đóng", _centerActiveBtnStyle))
-            {
-                _showLearnedSkillsModal = false;
-                PlaySfx("ui_select");
-            }
-
             var knowledge = _session?.Knowledge;
-            int deaths = knowledge?.Deaths ?? 0;
-            var seenBossSkills = knowledge != null ? knowledge.GetSeenBossSkillIds() : Array.Empty<string>();
-
-            var unseenCurrentStageSkills = new List<string>();
-            var unseenSet = new HashSet<string>(StringComparer.Ordinal);
-            var stageDuelSkills = _session?.State?.Stage?.Duel?.BossSkillIds;
-            if (stageDuelSkills != null)
+            var seen = knowledge != null ? knowledge.GetSeenBossSkillIds() : Array.Empty<string>();
+            Rect modal = new Rect(190f, 48f, 900f, 624f);
+            if (_modals.BeginWindow(modal, "SỔ TAY KÝ ỨC VÒNG LẶP", "Chiêu thức đã học",
+                $"{seen.Count} chiêu Boss đã giải mã   ·   {knowledge?.Deaths ?? 0} vòng lặp   ·   Ký ức theo bạn qua các ải."))
             {
-                for (int i = 0; i < stageDuelSkills.Count; i++)
-                {
-                    string id = stageDuelSkills[i];
-                    if (!string.IsNullOrEmpty(id) && (knowledge == null || !knowledge.HasSeenBossSkill(id)) && unseenSet.Add(id))
-                    {
-                        unseenCurrentStageSkills.Add(id);
-                    }
-                }
+                CloseUtilityModal();
+                return;
             }
-            var stageBossSkills = _session?.State?.Units?.Boss?.Definition?.SkillIds;
-            if (stageBossSkills != null)
+            var bossCards = new List<(string Title, string Body)>();
+            if (seen.Count == 0)
+                bossCards.Add(("Chưa có ký ức về tuyệt kỹ",
+                    "Giao chiến trên bàn cờ hoặc Clash trong Duel để giải mã chiêu Boss. Thông tin chiêu và các đòn khắc chế từng thắng sẽ được ghi lại tại đây."));
+            for (int i = 0; i < seen.Count; i++)
             {
-                for (int i = 0; i < stageBossSkills.Count; i++)
-                {
-                    string id = stageBossSkills[i];
-                    if (!string.IsNullOrEmpty(id) && (knowledge == null || !knowledge.HasSeenBossSkill(id)) && unseenSet.Add(id))
-                    {
-                        unseenCurrentStageSkills.Add(id);
-                    }
-                }
+                string id = seen[i];
+                _session.Skills.TryGet(id, out var skill);
+                var counters = knowledge.GetWonClashPlayerSkills(id);
+                var counterNames = new List<string>();
+                for (int j = 0; j < counters.Count; j++)
+                    counterNames.Add(_session.Skills.TryGet(counters[j], out var counter) ? counter.DisplayName : counters[j]);
+                string stats = skill == null ? "Thông tin chiêu đang được ghi nhận." :
+                    $"Hệ {skill.Element.Value}   ·   Uy lực Duel {skill.Power}   ·   Sát thương bàn cờ {skill.BoardPower}";
+                string learned = counterNames.Count > 0 ? "Khắc chế đã thắng Clash: " + string.Join(", ", counterNames)
+                    : "Chưa ghi nhận đòn khắc chế. Thắng một vòng Duel để lưu lại lời giải.";
+                bossCards.Add((skill?.DisplayName ?? id, stats + "\n\n" + learned));
             }
+            var hidden = new HashSet<string>(StringComparer.Ordinal);
+            var duelSkills = _session?.State?.Stage?.Duel?.BossSkillIds;
+            var boardSkills = _session?.State?.Units?.Boss?.Definition?.SkillIds;
+            if (duelSkills != null) foreach (string id in duelSkills)
+                if (!string.IsNullOrEmpty(id) && (knowledge == null || !knowledge.HasSeenBossSkill(id))) hidden.Add(id);
+            if (boardSkills != null) foreach (string id in boardSkills)
+                if (!string.IsNullOrEmpty(id) && (knowledge == null || !knowledge.HasSeenBossSkill(id))) hidden.Add(id);
+            foreach (string ignored in hidden)
+                bossCards.Add(("??? · Chưa giải mã", "Hệ: ???   ·   Uy lực: ???   ·   Khắc chế: chưa rõ\nGiao chiến hoặc Clash với Boss ải này để mở khóa thông tin."));
 
-            GUI.Label(new Rect(modal.x + 20, modal.y + 44, modal.width - 40, 24),
-                $"Số vòng lặp tử vong: {deaths}   |   Tuyệt kỹ Boss đã giải mã: {seenBossSkills.Count}   (Ký ức được giữ khi Rewind & chuyển ải)",
-                _boldLabelStyle);
-
-            var wandererSkills = UnitCatalog.CreateWanderer().SkillIds;
-            float seenSectionH = seenBossSkills.Count == 0 ? 66f : seenBossSkills.Count * 66f;
-            float unseenSectionH = unseenCurrentStageSkills.Count * 58f;
-            float contentH = 44f + seenSectionH + unseenSectionH + 46f + wandererSkills.Count * 54f + 24f;
-
-            Rect viewRect = new Rect(modal.x + 16, modal.y + 76, modal.width - 32, modal.height - 134);
-            Rect contentRect = new Rect(0, 0, viewRect.width - 20, contentH);
-            _codexScroll = GUI.BeginScrollView(viewRect, _codexScroll, contentRect);
-
-            float y = 6f;
-            GUI.Label(new Rect(4, y, contentRect.width - 8, 24), "1. TUYỆT KỸ BOSS ĐÃ GIẢI MÃ & KHẮC CHẾ ĐÃ HỌC:", _headerStyle);
-            y += 28f;
-
-            if (seenBossSkills.Count == 0)
+            var playerCards = new List<(string Title, string Body)>();
+            foreach (string id in UnitCatalog.CreateWanderer().SkillIds)
             {
-                GUI.Box(new Rect(4, y, contentRect.width - 8, 56), GUIContent.none, _subPanelStyle);
-                GUI.Label(new Rect(16, y + 10, contentRect.width - 32, 40),
-                    "Chưa giải mã chiêu thức nào của Boss trong lượt chơi này.\nHãy giao chiến trên bàn cờ hoặc Clash 1 lần trong Phase 2 Duel — chiêu Boss sẽ tự động giải mã & lưu tại đây!",
-                    _mutedLabelStyle);
-                y += 66f;
+                if (_session == null || !_session.Skills.TryGet(id, out var skill)) continue;
+                string clash = skill.IsClashSkill ? $"Uy lực Clash {skill.Power}" : "Chỉ bàn cờ";
+                playerCards.Add((skill.DisplayName,
+                    $"Hệ {skill.Element.Value}   ·   {clash}\nTầm {skill.RangeMin}–{skill.RangeMax} ô   ·   Sát thương bàn cờ {skill.BoardPower}   ·   Hồi chiêu {skill.CooldownTurns} lượt"));
             }
-            else
+            Rect view = _modals.Content(modal);
+            float width = view.width - 20f;
+            float height = 88f;
+            foreach (var entry in bossCards) height += _modals.TextCardHeight(width, entry.Title, entry.Body) + 12f;
+            foreach (var entry in playerCards) height += _modals.TextCardHeight(width, entry.Title, entry.Body) + 12f;
+            _codexScroll = _modals.BeginScroll(view, _codexScroll, new Rect(0, 0, width, height));
+            float y = 0f;
+            GUI.Label(new Rect(4f, y, width - 8f, 30f), "01 · TUYỆT KỸ BOSS & KHẮC CHẾ", _modals.Kicker);
+            y += 36f;
+            foreach (var entry in bossCards)
             {
-                for (int i = 0; i < seenBossSkills.Count; i++)
-                {
-                    string bId = seenBossSkills[i];
-                    _session.Skills.TryGet(bId, out var bSk);
-                    string bName = bSk != null ? bSk.DisplayName : bId;
-                    string bElem = bSk != null ? bSk.Element.Value : "?";
-                    int bClash = bSk != null ? bSk.Power : 0;
-                    int bBoard = bSk != null ? bSk.BoardPower : 0;
-
-                    var wonCounters = knowledge.GetWonClashPlayerSkills(bId);
-                    string counterText;
-                    if (wonCounters.Count > 0)
-                    {
-                        var names = new List<string>();
-                        for (int j = 0; j < wonCounters.Count; j++)
-                        {
-                            names.Add(_session.Skills.TryGet(wonCounters[j], out var pSk) ? pSk.DisplayName : wonCounters[j]);
-                        }
-                        counterText = "★ Khắc chế đã thắng Clash: " + string.Join(", ", names);
-                    }
-                    else
-                    {
-                        counterText = "• Chưa tìm ra chiêu khắc chế trong Duel (Thắng Clash 1 lần để ghi nhớ).";
-                    }
-
-                    Rect row = new Rect(4, y, contentRect.width - 8, 58);
-                    GUI.Box(row, GUIContent.none, _subPanelStyle);
-                    GUI.Label(new Rect(row.x + 12, row.y + 6, row.width - 24, 22),
-                        $"• {bName}   [Hệ: {bElem} | Uy lực Duel: {bClash} | Sát thương Bàn cờ: {bBoard}]", _boldLabelStyle);
-                    GUI.Label(new Rect(row.x + 12, row.y + 30, row.width - 24, 22), counterText,
-                        wonCounters.Count > 0 ? _headerStyle : _mutedLabelStyle);
-                    y += 66f;
-                }
+                float cardHeight = _modals.TextCardHeight(width, entry.Title, entry.Body);
+                _modals.TextCard(new Rect(0, y, width, cardHeight), entry.Title, entry.Body);
+                y += cardHeight + 12f;
             }
-
-            for (int i = 0; i < unseenCurrentStageSkills.Count; i++)
+            GUI.Label(new Rect(4f, y + 6f, width - 8f, 30f), "02 · KỸ NĂNG CỦA KẺ LANG THANG", _modals.Kicker);
+            y += 42f;
+            foreach (var entry in playerCards)
             {
-                Rect row = new Rect(4, y, contentRect.width - 8, 50);
-                GUI.Box(row, GUIContent.none, _subPanelStyle);
-                GUI.Label(new Rect(row.x + 12, row.y + 6, row.width - 24, 20),
-                    "• ???   [Chưa giải mã — Giao chiến hoặc Clash với Boss ải này để mở khóa thông tin]", _mutedLabelStyle);
-                GUI.Label(new Rect(row.x + 12, row.y + 26, row.width - 24, 18),
-                    "• Hệ: ???  |  Uy lực: ???  |  Khắc chế: Chưa rõ", _mutedLabelStyle);
-                y += 58f;
+                float cardHeight = _modals.TextCardHeight(width, entry.Title, entry.Body);
+                _modals.TextCard(new Rect(0, y, width, cardHeight), entry.Title, entry.Body);
+                y += cardHeight + 12f;
             }
-
-            y += 10f;
-            GUI.Label(new Rect(4, y, contentRect.width - 8, 24), "2. BỘ KỸ NĂNG CỦA KẺ LANG THANG (PHASE 1 & PHASE 2 DUEL):", _headerStyle);
-            y += 28f;
-
-            for (int i = 0; i < wandererSkills.Count; i++)
-            {
-                if (!_session.Skills.TryGet(wandererSkills[i], out var sk)) continue;
-                Rect row = new Rect(4, y, contentRect.width - 8, 48);
-                GUI.Box(row, GUIContent.none, _subPanelStyle);
-                string clashTag = sk.IsClashSkill ? $"Uy lực Clash: {sk.Power}" : "Chỉ bàn cờ";
-                GUI.Label(new Rect(row.x + 12, row.y + 6, row.width - 24, 20),
-                    $"✦ {sk.DisplayName}   [Hệ: {sk.Element.Value} | {clashTag}]", _boldLabelStyle);
-                GUI.Label(new Rect(row.x + 12, row.y + 25, row.width - 24, 18),
-                    $"Tầm đánh: {sk.RangeMin}–{sk.RangeMax} ô  ·  Sát thương bàn cờ: {sk.BoardPower}  ·  Hồi chiêu: {sk.CooldownTurns} lượt",
-                    _mutedLabelStyle);
-                y += 54f;
-            }
-
-            GUI.EndScrollView();
-
-            if (GUI.Button(new Rect(modal.x + 20, modal.yMax - 44, modal.width - 40, 32),
-                "Đóng Sổ Tay [ESC / K]", _centerActiveBtnStyle))
-            {
-                _showLearnedSkillsModal = false;
-                PlaySfx("ui_select");
-            }
+            _modals.EndScroll();
+            _modals.Footer(modal, "Chiêu chưa gặp vẫn được che bằng ???.");
+            if (_modals.CloseButton(modal, "Đóng [ESC / K]")) CloseUtilityModal();
         }
 
         private void DrawRunKnowledge(Rect rect, IRunKnowledge knowledge)
@@ -2533,10 +2330,8 @@ namespace BTH.Game
 
         private void DrawDuelHealth(Rect rect, UnitState unit)
         {
-            DrawRect(rect, new Color(0.18f, 0.08f, 0.08f, 1f));
-            DrawRect(new Rect(rect.x, rect.y, rect.width * Mathf.Clamp01(unit.HpRatio), rect.height),
-                new Color(0.75f, 0.16f, 0.18f, 1f));
-            GUI.Label(new Rect(rect.x + 8, rect.y, rect.width - 16, rect.height), $"HP {unit.Hp} / {unit.MaxHp}", _boldLabelStyle);
+            _hud.Meter(rect, unit.Hp, unit.MaxHp, unit.Faction == UnitFaction.Player ? BattleHudView.PlayerHealth : BattleHudView.BossHealth);
+            GUI.Label(rect, $"HP {unit.Hp} / {unit.MaxHp}", _centerBoldStyle);
         }
 
         private static void DrawSpriteOnGui(Rect dst, Sprite sp, bool flipX)
@@ -2554,102 +2349,70 @@ namespace BTH.Game
 
         private void DrawPhase2TransitionOverlay()
         {
-            float elapsed = TransitionDuration - _transitionTimer;
-            Color overlayCol;
-            string caption;
-            if (elapsed < 0.45f)
-            {
-                float flash = 0.65f * (elapsed / 0.45f);
-                overlayCol = new Color(0.60f, 0.08f, 0.12f, flash);
-                caption = "⚔ BOSS DƯỚI 70% HP! ⚔";
-            }
-            else if (elapsed < 0.90f)
-            {
-                float fadeOut = Mathf.Clamp01((elapsed - 0.45f) / 0.35f);
-                overlayCol = new Color(0.02f, 0.02f, 0.04f, Mathf.Lerp(0.55f, 0.96f, fadeOut));
-                caption = "⚔ PHASE 2: DUEL MODE! ⚔";
-            }
-            else
-            {
-                float fadeIn = 1f - Mathf.Clamp01((elapsed - 0.90f) / 0.45f);
-                overlayCol = new Color(0.02f, 0.02f, 0.04f, fadeIn * 0.96f);
-                caption = "⚔ ĐẤU KỸ CLASH 1V1! ⚔";
-            }
-
-            DrawRect(new Rect(0, 0, UiW, UiH), overlayCol);
-            GUI.Label(new Rect(0, UiH * 0.4f, UiW, 80), caption, _phase2BannerStyle);
+            float progress = Mathf.Clamp01(1f - _transitionTimer / TransitionDuration);
+            float alpha = Mathf.Sin(progress * Mathf.PI);
+            var topLeft = BattleHudView.ScreenToUi(Vector2.zero, Screen.width, Screen.height);
+            var bottomRight = BattleHudView.ScreenToUi(new Vector2(Screen.width, Screen.height), Screen.width, Screen.height);
+            DrawRect(new Rect(topLeft.x, topLeft.y, bottomRight.x - topLeft.x, bottomRight.y - topLeft.y), new Color(0.02f, 0.035f, 0.035f, alpha * 0.94f));
+            Color previous = GUI.color;
+            GUI.color *= new Color(1f, 1f, 1f, alpha);
+            _hud.Panel(new Rect(340f, 260f, 600f, 180f));
+            GUI.Label(new Rect(364f, 280f, 552f, 24f), "PHASE 2 · DUEL", _centerBoldStyle);
+            GUI.Label(new Rect(364f, 312f, 552f, 48f), "Đối đầu trực diện", _phase2BannerStyle);
+            GUI.Label(new Rect(364f, 369f, 552f, 24f), "Boss dưới 70% HP · Chuẩn bị chọn chiêu khắc chế", _centerBoldStyle);
+            _hud.Meter(new Rect(364f, 416f, 552f, 5f), Mathf.RoundToInt(progress * 100f), 100, BattleHudView.Gold);
+            GUI.color = previous;
         }
 
         private void DrawStageResultModal()
         {
-            var res = _session.State.Result;
-            DrawRect(new Rect(0, 0, UiW, UiH), new Color(0.01f, 0.01f, 0.03f, 0.58f));
-            Rect modal = new Rect(UiW * 0.5f - 270f, UiH * 0.5f - 125f, 540f, 250f);
-            GUI.Box(modal, GUIContent.none, _panelStyle);
-            DrawRect(new Rect(modal.x, modal.y, modal.width, 3), new Color(0.90f, 0.76f, 0.35f, 0.95f));
-
-            string title;
-            string desc;
-            bool isEnding = res == StageResult.EndingA || res == StageResult.EndingB;
-            if (res == StageResult.EndingA)
+            var state = _session.State;
+            var result = state.Result;
+            bool ending = result == StageResult.EndingA || result == StageResult.EndingB;
+            string title, description, kicker;
+            if (result == StageResult.EndingA)
             {
-                title = "★ KẾT CỤC A: LỜI NÓI DỐI VĨNH HẰNG ★";
-                desc = "Kẻ Lang Thang buông gươm và gục ngã dưới nhát kiếm của Eosphoros. Lời nguyền thời gian tan biến; thế gian tiếp tục tôn thờ một lời nói dối hoàn hảo.";
+                kicker = "KẾT CỤC A"; title = "Lời nói dối vĩnh hằng";
+                description = "Kẻ Lang Thang buông gươm và gục ngã dưới nhát kiếm của Eosphoros. Lời nguyền thời gian tan biến; thế gian tiếp tục tôn thờ một lời nói dối hoàn hảo.";
             }
-            else if (res == StageResult.EndingB)
+            else if (result == StageResult.EndingB)
             {
-                title = "★ KẾT CỤC B: TỘI ĐỒ ẨN CƯ ★";
-                desc = "Kẻ Lang Thang hạ sát Eosphoros trong hầm sâu để dập tắt lời nói dối. Vòng lặp thời gian khép lại, hắn mang danh phản đồ và lặng lẽ bước vào kiếp ẩn cư.";
+                kicker = "KẾT CỤC B"; title = "Tội đồ ẩn cư";
+                description = "Kẻ Lang Thang hạ sát Eosphoros trong hầm sâu để dập tắt lời nói dối. Vòng lặp thời gian khép lại, hắn mang danh phản đồ và lặng lẽ bước vào kiếp ẩn cư.";
             }
-            else if (res == StageResult.Victory)
+            else if (result == StageResult.Victory)
             {
-                title = "★ CHIẾN THẮNG MÀN CHƠI (VICTORY) ★";
-                desc = "Bạn đã vượt qua thử thách giải đố bàn cờ và hạ gục Boss trong màn Duel Phase 2! Ký ức vòng lặp sẽ tiếp tục theo bạn sang ải tiếp theo.";
+                kicker = "HÀNH TRÌNH TIẾP DIỄN"; title = "Vượt qua thử thách";
+                description = "Bạn đã hạ gục Boss và hoàn thành câu đố của vùng đất này. Những ký ức về chiêu thức và khắc chế sẽ tiếp tục theo bạn sang ải tiếp theo.";
             }
             else
             {
-                title = "☠ THẤT BẠI — LỜI NGUYỀN THỜI GIAN KÍCH HOẠT ☠";
-                desc = "Kẻ Lang Thang đã gục ngã, nhưng ký ức về tuyệt kỹ Boss và khắc chế vẫn còn nguyên. Hãy Tua Ngược Thời Gian (Rewind) hoặc thử lại!";
+                kicker = "VÒNG LẶP LẠI BẮT ĐẦU"; title = result == StageResult.DefeatTurnLimit ? "Thời gian đã cạn" : "Hành trình chưa khép lại";
+                description = "Thử thách này đã kết thúc, nhưng ký ức về tuyệt kỹ Boss và các đòn khắc chế vẫn còn. Hãy tua ngược thời gian hoặc chơi lại để thử một hướng đi khác.";
             }
-
-            GUI.Label(new Rect(modal.x + 20, modal.y + 18, modal.width - 40, 28), title, _headerStyle);
-            GUI.Label(new Rect(modal.x + 20, modal.y + 52, modal.width - 40, 82), desc, _boldLabelStyle);
-
-            if (isEnding)
+            Rect modal = new Rect(270f, 150f, 740f, 420f);
+            _modals.BeginWindow(modal, kicker, title, state.Stage.DisplayName, closable: false);
+            Rect content = _modals.Content(modal);
+            _modals.TextCard(new Rect(content.x, content.y, content.width, 140f), "Dấu chân còn lại", description);
+            GUI.Label(new Rect(content.x + 8f, content.y + 159f, content.width - 16f, 24f),
+                $"{state.Knowledge.Deaths} vòng lặp   ·   {state.Knowledge.KnownBossSkillCount} chiêu Boss đã học", _modals.Muted);
+            _modals.Footer(modal, "");
+            float y = modal.yMax - 49f;
+            if (ending)
             {
-                if (GUI.Button(new Rect(modal.x + 20, modal.y + 150, 240, 40), "🏠 VỀ MENU CHÍNH", _centerActiveBtnStyle))
-                {
-                    EnterMainMenu();
-                }
-                if (GUI.Button(new Rect(modal.x + 280, modal.y + 150, 240, 40), "↻ CHƠI LẠI TỪ ẢI 1", _centerBtnStyle))
-                {
-                    ResetRun();
-                }
+                if (_modals.Button(new Rect(modal.x + 32f, y, 320f, 36f), "Về sảnh chờ", true)) { EnterMainMenu(); return; }
+                if (_modals.Button(new Rect(modal.x + 368f, y, 340f, 36f), "Bắt đầu hành trình mới")) ResetRun();
             }
             else
             {
-                if (GUI.Button(new Rect(modal.x + 20, modal.y + 146, 160, 38), "↺ TUA NGƯỢC", _centerActiveBtnStyle))
-                {
-                    ExecuteRewind();
-                }
-
-                string nextStage = GetNextStageId(_currentStageId);
-                if (GUI.Button(new Rect(modal.x + 192, modal.y + 146, 174, 38),
-                    res == StageResult.Victory ? $"Sang {nextStage.ToUpperInvariant()} ▶" : "↻ Chơi lại màn này",
-                    res == StageResult.Victory ? _centerActiveBtnStyle : _centerBtnStyle))
-                {
-                    LoadStage(res == StageResult.Victory ? nextStage : _currentStageId, playIntro: res == StageResult.Victory);
-                }
-
-                if (GUI.Button(new Rect(modal.x + 378, modal.y + 146, 142, 38), "🏠 Menu Chính", _centerBtnStyle))
-                {
-                    EnterMainMenu();
-                }
+                bool previous = GUI.enabled;
+                GUI.enabled = previous && state.Snapshots.CanRewind;
+                if (_modals.Button(new Rect(modal.x + 32f, y, 190f, 36f), "Tua ngược")) { ExecuteRewind(); GUI.enabled = previous; return; }
+                GUI.enabled = previous;
+                if (_modals.Button(new Rect(modal.x + 238f, y, 244f, 36f), result == StageResult.Victory ? "Tiếp tục hành trình" : "Chơi lại ải này", true))
+                { LoadStage(result == StageResult.Victory ? GetNextStageId(_currentStageId) : _currentStageId, playIntro: result == StageResult.Victory); return; }
+                if (_modals.Button(new Rect(modal.x + 498f, y, 210f, 36f), "Về sảnh chờ")) EnterMainMenu();
             }
-
-            GUI.Label(new Rect(modal.x + 20, modal.y + 202, modal.width - 40, 24),
-                $"Ký ức vòng lặp hiện tại · Vòng lặp: {_session.Knowledge.Deaths}  |  Chiêu Boss đã biết: {_session.Knowledge.KnownBossSkillCount}",
-                _mutedLabelStyle);
         }
 
         private static string GetNextStageId(string current)
@@ -2666,82 +2429,60 @@ namespace BTH.Game
 
         private void DrawSettingsModal()
         {
-            DrawRect(new Rect(0, 0, UiW, UiH), new Color(0.01f, 0.01f, 0.03f, 0.62f));
-            Rect modal = new Rect(UiW * 0.5f - 230f, UiH * 0.5f - 210f, 460f, 420f);
-            GUI.Box(modal, GUIContent.none, _panelStyle);
-            DrawRect(new Rect(modal.x, modal.y, modal.width, 3), new Color(0.90f, 0.76f, 0.35f, 0.9f));
-
-            GUI.Label(new Rect(modal.x + 16, modal.y + 12, 340, 24), "⚙ CÀI ĐẶT (SETTINGS)", _headerStyle);
-            if (GUI.Button(new Rect(modal.xMax - 80, modal.y + 10, 66, 24), "Đóng", _centerActiveBtnStyle))
+            Rect modal = new Rect(170f, 48f, 940f, 624f);
+            if (_modals.BeginWindow(modal, "TÙY CHỈNH HÀNH TRÌNH", "Cài đặt",
+                "Điều chỉnh âm thanh, nhịp hoạt ảnh và cách hiển thị bàn cờ."))
             {
-                _options.SaveToPrefs();
-                _options.ApplyDisplaySettings();
-                _showSettingsModal = false;
+                SaveSettingsAndClose();
+                return;
             }
-
-            float y = modal.y + 48;
-            GUI.Label(new Rect(modal.x + 18, y, 220, 20), $"Âm lượng tổng (Master): {Mathf.RoundToInt(_options.MasterVolume * 100)}%", _boldLabelStyle);
-            _options.MasterVolume = GUI.HorizontalSlider(new Rect(modal.x + 245, y + 4, 190, 18), _options.MasterVolume, 0f, 1f);
-            y += 30;
-
-            GUI.Label(new Rect(modal.x + 18, y, 220, 20), $"Nhạc nền (BGM): {Mathf.RoundToInt(_options.BgmVolume * 100)}%", _boldLabelStyle);
-            _options.BgmVolume = GUI.HorizontalSlider(new Rect(modal.x + 245, y + 4, 190, 18), _options.BgmVolume, 0f, 1f);
-            y += 30;
-
-            GUI.Label(new Rect(modal.x + 18, y, 220, 20), $"Hiệu ứng (SFX): {Mathf.RoundToInt(_options.SfxVolume * 100)}%", _boldLabelStyle);
-            _options.SfxVolume = GUI.HorizontalSlider(new Rect(modal.x + 245, y + 4, 190, 18), _options.SfxVolume, 0f, 1f);
-            y += 34;
-
-            GUI.Label(new Rect(modal.x + 18, y, 180, 22), "Tốc độ hoạt ảnh:", _boldLabelStyle);
-            float[] speeds = { 1.0f, 1.5f, 2.0f };
+            Rect body = _modals.Content(modal);
+            float column = (body.width - 20f) * 0.5f;
+            Rect audio = new Rect(body.x, body.y, column, body.height);
+            Rect display = new Rect(body.x + column + 20f, body.y, column, body.height);
+            _modals.Card(audio);
+            _modals.Card(display);
+            GUI.Label(new Rect(audio.x + 20f, audio.y + 16f, audio.width - 40f, 28f), "Âm thanh & nhịp chơi", _modals.Heading);
+            _options.MasterVolume = _modals.Slider(new Rect(audio.x + 20f, audio.y + 56f, audio.width - 40f, 60f), "Âm lượng tổng", _options.MasterVolume);
+            _options.BgmVolume = _modals.Slider(new Rect(audio.x + 20f, audio.y + 124f, audio.width - 40f, 60f), "Nhạc nền", _options.BgmVolume);
+            _options.SfxVolume = _modals.Slider(new Rect(audio.x + 20f, audio.y + 192f, audio.width - 40f, 60f), "Hiệu ứng", _options.SfxVolume);
+            GUI.Label(new Rect(audio.x + 20f, audio.y + 269f, audio.width - 40f, 24f), "Tốc độ hoạt ảnh", _modals.Body);
+            float[] speeds = { 1f, 1.5f, 2f };
+            float speedWidth = (audio.width - 56f) / speeds.Length;
             for (int i = 0; i < speeds.Length; i++)
+                if (_modals.Button(new Rect(audio.x + 20f + i * (speedWidth + 8f), audio.y + 307f, speedWidth, 34f),
+                    $"×{speeds[i]:0.#}", Mathf.Approximately(_options.AnimationSpeed, speeds[i]))) _options.AnimationSpeed = speeds[i];
+            GUI.Label(new Rect(audio.x + 20f, audio.y + 365f, audio.width - 40f, 30f), "Âm lượng được nghe thử ngay khi điều chỉnh.", _modals.Small);
+
+            GUI.Label(new Rect(display.x + 20f, display.y + 16f, display.width - 40f, 28f), "Hiển thị", _modals.Heading);
+            GUI.Label(new Rect(display.x + 20f, display.y + 56f, display.width - 40f, 24f), "Độ phân giải", _modals.Body);
+            int count = GameOptionsModel.SupportedResolutions.Length;
+            float resWidth = (display.width - 40f - (count - 1) * 8f) / count;
+            for (int i = 0; i < count; i++)
             {
-                float sp = speeds[i];
-                if (GUI.Button(new Rect(modal.x + 205 + i * 76, y - 2, 70, 24), $"x{sp:0.#}",
-                    Mathf.Approximately(_options.AnimationSpeed, sp) ? _centerActiveBtnStyle : _centerBtnStyle))
-                {
-                    _options.AnimationSpeed = sp;
-                }
+                var (width, height) = GameOptionsModel.SupportedResolutions[i];
+                if (_modals.Button(new Rect(display.x + 20f + i * (resWidth + 8f), display.y + 92f, resWidth, 34f),
+                    $"{width}×{height}", _options.ResolutionIndex == i)) _options.ResolutionIndex = i;
             }
-            y += 36;
-
-            GUI.Label(new Rect(modal.x + 18, y, 160, 22), "Độ phân giải:", _boldLabelStyle);
-            for (int i = 0; i < GameOptionsModel.SupportedResolutions.Length; i++)
-            {
-                var (rw, rh) = GameOptionsModel.SupportedResolutions[i];
-                if (GUI.Button(new Rect(modal.x + 165 + i * 94, y - 2, 88, 24), $"{rw}×{rh}",
-                    _options.ResolutionIndex == i ? _centerActiveBtnStyle : _centerBtnStyle))
-                {
-                    _options.ResolutionIndex = i;
-                }
-            }
-            y += 34;
-
-            _options.Fullscreen = GUI.Toggle(new Rect(modal.x + 18, y, 400, 22),
-                _options.Fullscreen, "  Toàn màn hình (Fullscreen — áp dụng trong bản Build)");
-            y += 28;
-
-            _options.ShowGridOverlay = GUI.Toggle(new Rect(modal.x + 18, y, 400, 22),
-                _options.ShowGridOverlay, "  Hiển thị lưới ô cờ chiến thuật (Grid Overlay)");
-            y += 28;
-
-            _options.ShowDangerZoneWarning = GUI.Toggle(new Rect(modal.x + 18, y, 400, 22),
-                _options.ShowDangerZoneWarning, "  Hiển thị cảnh báo vùng nguy hiểm đỏ (Danger Tiles Warning)");
-            y += 28;
-
-            _options.ShowDevStageBar = GUI.Toggle(new Rect(modal.x + 18, y, 400, 22),
-                _options.ShowDevStageBar, "  Hiện thanh nhảy nhanh Ải 1–5 trên Top Bar (Dev)");
-            y += 36;
-
+            float toggleY = display.y + 154f;
+            float toggleWidth = display.width - 40f;
+            _options.Fullscreen = _modals.Toggle(new Rect(display.x + 20f, toggleY, toggleWidth, 36f), "Toàn màn hình", _options.Fullscreen);
+            _options.ShowGridOverlay = _modals.Toggle(new Rect(display.x + 20f, toggleY + 42f, toggleWidth, 36f), "Hiển thị lưới ô cờ", _options.ShowGridOverlay);
+            _options.ShowDangerZoneWarning = _modals.Toggle(new Rect(display.x + 20f, toggleY + 84f, toggleWidth, 36f), "Cảnh báo vùng nguy hiểm", _options.ShowDangerZoneWarning);
+            _options.ShowDevStageBar = _modals.Toggle(new Rect(display.x + 20f, toggleY + 126f, toggleWidth, 36f), "Thanh chuyển ải nhanh", _options.ShowDevStageBar);
+            GUI.Label(new Rect(display.x + 20f, display.y + 365f, display.width - 40f, 36f),
+                "Độ phân giải và toàn màn hình có hiệu lực khi chạy bản game.", _modals.Small);
             ApplyAudioOptions();
+            _modals.Footer(modal, "Lưu lựa chọn cho những lần chơi tiếp theo.");
+            if (_modals.Button(new Rect(modal.xMax - 210f, modal.yMax - 49f, 178f, 36f), "Lưu và áp dụng", true)) SaveSettingsAndClose();
+        }
 
-            if (GUI.Button(new Rect(modal.x + 18, y, modal.width - 36, 34), "Lưu Cài Đặt & Áp Dụng", _centerActiveBtnStyle))
-            {
-                _options.SaveToPrefs();
-                _options.ApplyDisplaySettings();
-                _showSettingsModal = false;
-                PlaySfx("ui_confirm");
-            }
+        private void SaveSettingsAndClose()
+        {
+            _options.SaveToPrefs();
+            _options.ApplyDisplaySettings();
+            _showSettingsModal = false;
+            PlaySfx("ui_confirm");
         }
 
         private static void QuitGame()
@@ -2757,6 +2498,8 @@ namespace BTH.Game
         {
             Time.timeScale = 1f;
             _mainMenu.Release();
+            _hud?.Release();
+            _modals.Release();
             UnsubscribeAll();
         }
     }

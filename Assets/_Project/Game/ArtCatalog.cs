@@ -143,23 +143,6 @@ namespace BTH.Game
 
         public static Sprite GetTerrainSprite(TerrainId terrain, string stageId, int x, int y)
         {
-            int stage = StageIndex(stageId);
-            int index;
-            switch (terrain.Value)
-            {
-                case "wall": index = stage; break;
-                case "pit": index = 5; break;
-                case "chest": index = 6; break;
-                case "cracked": index = 7; break;
-                case "lava": index = 13; break;
-                case "poison": index = 14; break;
-                case "spike-trap": index = 15; break;
-                default: index = 8 + stage; break;
-            }
-
-            var themedSprite = GetAtlasSprite("terrain_atlas", 4, 4, index);
-            if (themedSprite != null) return themedSprite;
-
             string key = ResolveTileKey(terrain, stageId, x, y);
             if (TileSprites.TryGetValue(key, out var sp) && sp != null)
             {

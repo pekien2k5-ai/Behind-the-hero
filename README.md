@@ -6,6 +6,10 @@ Người chơi điều khiển **Wanderer (Kẻ Lang Thang)** qua 5 ải, mỗi 
 
 **Cập nhật giao diện 2026-12-04:** môi trường riêng cho 5 ải, menu thánh điện trong rừng, khung đồng cổ cho tiêu đề/nút và tiêu đề căn giữa khung. Chi tiết file đã sửa và kiểm tra: [ghi chú giao diện](Docs/GHI_CHU_CHINH_SUA_GIAO_DIEN.md).
 
+Các bảng Chọn ải, Credits, Cài đặt, Chiêu đã học, Cốt truyện, Hướng dẫn và Tạm dừng đã dùng chung khung/nút đồng cổ (`MenuModalView`). Chọn ải có ảnh xem trước, Credits chia thẻ thành viên, nội dung dài tự giãn chiều cao và cuộn. Xem [ghi chú đợt 2](Docs/GHI_CHU_CHINH_SUA_GIAO_DIEN.md#5-đợt-2--tân-trang-các-bảng-chức-năng-2026-12-04).
+
+HUD trong trận dùng `BattleHudView`: ba bảng thông tin bên trái, thanh Boss và nhật ký riêng ngoài vùng bàn cờ. **[I] Thông tin chiến trận** mở mục tiêu, mô tả địa hình/lệnh và lịch sử chiến đấu. Bộ hình địa hình gốc tiếp tục được sử dụng.
+
 ## Trạng thái
 
 | Phần | Trạng thái |
@@ -14,7 +18,7 @@ Người chơi điều khiển **Wanderer (Kẻ Lang Thang)** qua 5 ải, mỗi 
 | **Content (`BTH.Content`)** — đơn vị, chiêu, AI, 8 địa hình, 5 màn, 5 Duel, thoại 3 hồi | ✅ 9 unit, 25 chiêu + behaviour (đã thống nhất `blade-guard`), 8 brain (hỗ trợ LOS & bảo toàn địa hình), 8 địa hình tương tác, 5 màn, 5 Duel cân bằng cả vòng lẻ & chẵn, 10 đồ thị thoại riêng |
 | **Unity (`BTH.Game` & `BTH.Editor`)** — Menu, Cutscene, bàn cờ, Spritesheet, VFX, Input, Audio | Đã tích hợp `MainMenuView`, `MenuFrameArt`, `StageEnvironmentView` cùng các lớp hiển thị hiện có. Đợt giao diện mới đã biên dịch thành công; cần xác minh trực tiếp trong Play Mode. |
 | **UI (`BTH.UI` & lớp hiển thị `BTH.Game`)** — Menu, HUD, đối thoại, Duel, cài đặt | Menu dùng IMGUI với nền thánh điện, title căn giữa, nút viền góc vát và các trạng thái hover/nhấn. Có bộ `GameFlowPlayModeTests` cho luồng game. |
-| **Art & Audio (`Assets/_Project/Art` & `Assets/Resources`)** — Spritesheets, Tileset, VFX, Portraits, BGM/SFX | Bộ tài nguyên hiện có + atlas môi trường/địa hình riêng cho 5 ải và nền menu `title_sanctuary.png`. Khung menu được dựng thành texture khi khởi tạo. |
+| **Art & Audio (`Assets/_Project/Art` & `Assets/Resources`)** — Spritesheets, Tileset, VFX, Portraits, BGM/SFX | Bộ địa hình gốc trong `Art/Tilesets`, atlas môi trường cho 5 ải và nền menu `title_sanctuary.png`. Khung menu được dựng thành texture khi khởi tạo. |
 
 ## Cấu trúc
 
@@ -22,7 +26,7 @@ Người chơi điều khiển **Wanderer (Kẻ Lang Thang)** qua 5 ải, mỗi 
 Assets/
   Resources/
     Art/           # Bộ ảnh PNG đã tách nền nạp tự động ở runtime (Spritesheets, Tilesets, VFX, Portraits, Backgrounds)
-      Environments/ # board_environments.png và terrain_atlas.png cho bàn cờ theo từng ải
+      Environments/ # board_environments.png — cảnh môi trường bao quanh bàn cờ từng ải
       Menu/         # title_sanctuary.png — nền menu rừng/thánh điện
     Audio/         # Nhạc nền BGM (forest_theme, boss_theme) và 14 hiệu ứng âm thanh SFX
   _Project/

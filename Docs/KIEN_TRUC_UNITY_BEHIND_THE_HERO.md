@@ -246,9 +246,9 @@ Trạng thái cột **Core**: ✅ = đã có + test; ⬜ = chưa. Content/Unity/
 | F10 | Chết & tua ngược / RESET | `GameSnapshot`, `ISnapshotStore`, `SnapshotTrigger` | `SnapshotService`, `SnapshotStore` | `IRunKnowledge`, nút RESET | ✅ |
 | F11 | Màn chơi, mục tiêu, thắng–thua | `StageDefinition`, `IObjectiveEvaluator`, `StageResult` | `ObjectiveEvaluator` | 5 `StageDataAsset`, ending | ✅ |
 | F12 | Cốt truyện, hội thoại, 2 kết thúc | `DialogueNode`, `DialogueGraph`, `DialogueRunner` | `DialogueRunner` | `DialogueCatalog`, `GameBootstrap.DrawDialogueOverlay` | ✅ |
-| F13 | HUD & bảng lệnh | chỉ event | — | `GameBootstrap.DrawLeftHudPanel`, `HudSpecPresenter` | ✅ |
+| F13 | HUD & bảng lệnh | chỉ event | — | `BattleHudView` (bố cục/style và tọa độ camera/chuột), `GameBootstrap.DrawLeftHudPanel` / `DrawBattleInfoModal`, `HudSpecPresenter` | ✅ |
 | F14 | Clash/Duel UI | `ClashPrediction`, `ClashOption` | — | `GameBootstrap.DrawDuelScreen` (3 thẻ + badge xanh/vàng/đỏ) | ✅ |
-| F15 | Menu & cài đặt | `GameOptionsModel` (Unity) | — | `GameBootstrap` điều phối; `MainMenuView` + `MenuFrameArt` vẽ menu IMGUI; `DrawSettingsModal` lưu PlayerPrefs | ✅ |
+| F15 | Menu & cài đặt | `GameOptionsModel` (Unity) | — | `GameBootstrap` điều phối; `MainMenuView` + `MenuFrameArt` vẽ sảnh chờ; `MenuModalView` dùng chung khung/thẻ/nút/scrollbar cho các bảng IMGUI; cài đặt lưu PlayerPrefs | ✅ |
 | F16 | Âm thanh BGM/SFX | `IAudioService` (Unity) | — | `AudioCatalog` (2 BGM + 14 SFX) | ✅ |
 | F17 | Điều khiển chuột + phím | Input System (Unity) | — | `GameBootstrap` (`[G/S/1/2/3/E/D/R/X/Space]` + chuột + A* path highlight) | ✅ |
 | F18 | Hình ảnh, hoạt ảnh, VFX | event | — | `ArtCatalog`, `StageEnvironmentView` (nền/không khí theo ải), `UnitSpriteAnimator` (Idle/Walk/Attack/Death), `VfxPopupManager` | ✅ |
