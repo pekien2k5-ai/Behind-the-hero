@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using BTH.Content.Units;
 using BTH.Core.Grid;
 using UnityEngine;
 
@@ -138,6 +139,10 @@ namespace BTH.Game
                     rows[r][c] = Sprite.Create(tex, rect, new Vector2(0.5f, 0.15f), cellW);
                 }
             }
+            // Morbida có frame niệm phép xen trong hàng chờ. Dùng tư thế đứng ổn định
+            // cho cả hội thoại, bàn cờ và Duel, còn hàng tấn công vẫn phát khi thi triển.
+            if (unitId == UnitCatalog.PlagueWitchId)
+                rows[(int)UnitAnimState.Idle] = new[] { rows[(int)UnitAnimState.Idle][0] };
             return rows;
         }
 

@@ -24,6 +24,7 @@ namespace BTH.Game
         private const float CharactersPerSecond = 48f;
         private readonly DialogueBoxView _box = new DialogueBoxView();
         private readonly Dictionary<string, Texture2D> _props = new Dictionary<string, Texture2D>();
+        private GUIStyle _actorNameStyle;
         private ActorRig[] _actors = Array.Empty<ActorRig>();
         private string _stageId;
         private bool _isOutro;
@@ -250,10 +251,17 @@ namespace BTH.Game
 
         private void DrawActor(ActorRig rig, float ground, bool focus, bool speaking, MenuModalView theme)
         {
-            var frames = ArtCatalog.GetUnitAnimFrames(rig.Cue.UnitId, rig.Animation);
+            // Sheet Morbida xen tư thế niệm phép vào cả hàng Idle/Walk.
+            // Giữ frame đứng khi chờ và khi đi vào cảnh để tránh nháy giữa hai tư thế.
+            bool stillPose = rig.Cue.UnitId == UnitCatalog.PlagueWitchId &&
+                (rig.Animation == UnitAnimState.Idle || rig.Animation == UnitAnimState.Walk);
+            var frames = ArtCatalog.GetUnitAnimFrames(rig.Cue.UnitId,
+                stillPose ? UnitAnimState.Idle : rig.Animation);
             if (frames == null || frames.Length == 0) return;
             int index;
-            if (rig.Animation == UnitAnimState.Death)
+            if (stillPose)
+                index = 0;
+            else if (rig.Animation == UnitAnimState.Death)
                 // Hai frame cuối của sheet là bước tan biến, không giữ được hình nhân vật trong cảnh kể.
                 index = Mathf.Min(Mathf.FloorToInt(rig.Age * 7f), Mathf.Min(1, frames.Length - 1));
             else if (rig.Animation == UnitAnimState.Attack)
@@ -273,12 +281,31 @@ namespace BTH.Game
             DrawSprite(rect, frames[index], rig.Cue.FacingLeft);
             GUI.color = previous;
             if (speaking)
+                DrawActorName(rig.X, rect.y, ResolveActorName(rig.Cue.UnitId), theme);
+        }
+
+        private void DrawActorName(float centerX, float headY, string name, MenuModalView theme)
+        {
+            if (_actorNameStyle == null)
             {
-                Rect tag = new Rect(rig.X - 140f, rect.y - 28f, 280f, 25f);
-                Fill(tag, new Color(0.025f, 0.04f, 0.04f, 0.85f));
-                GUI.Label(new Rect(tag.x + 10f, tag.y, tag.width - 20f, tag.height),
-                    ResolveActorName(rig.Cue.UnitId), theme.Small);
+                _actorNameStyle = new GUIStyle(theme.Body)
+                {
+                    fontSize = 16,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter,
+                    wordWrap = false,
+                    padding = new RectOffset()
+                };
+                _actorNameStyle.normal.textColor = new Color(0.92f, 0.84f, 0.63f);
             }
+            var content = new GUIContent(name);
+            float width = Mathf.Ceil(Mathf.Clamp(_actorNameStyle.CalcSize(content).x + 36f, 136f, 280f));
+            float x = Mathf.Round(Mathf.Clamp(centerX - width * 0.5f, 24f, Width - width - 24f));
+            float y = Mathf.Round(Mathf.Max(78f, headY - 44f));
+            Rect tag = new Rect(x, y, width, 38f);
+            theme.Card(tag);
+            GUI.Label(new Rect(tag.x + 12f, tag.y + 5f, tag.width - 24f, tag.height - 10f),
+                content, _actorNameStyle);
         }
 
         private void DrawEffect(float ground)
