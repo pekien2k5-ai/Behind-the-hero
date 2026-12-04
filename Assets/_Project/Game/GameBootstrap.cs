@@ -126,7 +126,6 @@ namespace BTH.Game
         private GUIStyle _mutedLabelStyle;
         private GUIStyle _boldLabelStyle;
         private GUIStyle _centerBoldStyle;
-        private GUIStyle _dialogueTextStyle;
         private GUIStyle _phase2BannerStyle;
         private GUIStyle _popupStyle;
         private GUIStyle _btnStyle;
@@ -146,6 +145,12 @@ namespace BTH.Game
         public GameSession Session => _session;
         public string CurrentStageId => _currentStageId;
         public DialogueRunner ActiveDialogue => _dialogueRunner;
+        public bool HasActiveDialogue => _screenState == AppScreenState.Cutscene &&
+            _dialogueRunner != null && !_dialogueRunner.IsFinished;
+        public bool CanShowStageResult => _screenState == AppScreenState.Playing &&
+            _session?.State?.IsOver == true && !HasActiveDialogue;
+        private bool HasUtilityModal => _showSettingsModal || _showLearnedSkillsModal || _showStageSelectModal ||
+            _showLoreModal || _showTutorialModal || _showCreditsModal || _showBattleInfo;
         public CutsceneController Cutscene => _cutscene;
         public AppScreenState ScreenState => _screenState;
         public bool HasActiveRun => _hasActiveRun;
@@ -368,6 +373,8 @@ namespace BTH.Game
 
         public void LoadStage(string stageId, bool playIntro = true)
         {
+            _dialogueRunner = null;
+            _cutscene.Reset();
             _currentStageId = stageId;
             _hasActiveRun = true;
             _isPaused = false;
@@ -412,6 +419,9 @@ namespace BTH.Game
 
         private void StartCutscene(DialogueGraph graph, bool isOutro)
         {
+            _transitionTimer = 0f;
+            _enemyBeatTimer = 0f;
+            _duelVfxTimer = 0f;
             _dialogueRunner = new DialogueRunner(graph, _session.Knowledge);
             _dialogueRunner.Start();
             _cutscene.Begin(_currentStageId, isOutro, _dialogueRunner.Current, PlaySfx, TriggerCameraShake);
@@ -421,8 +431,7 @@ namespace BTH.Game
 
         public void AdvanceOrCompleteCutscene()
         {
-            if (_dialogueRunner == null || _dialogueRunner.IsFinished) return;
-            if (_dialogueRunner.Current.Choices.Count > 0) return;
+            if (!HasActiveDialogue || _isPaused || HasUtilityModal) return;
 
             if (!_cutscene.IsLineComplete)
             {
@@ -431,6 +440,7 @@ namespace BTH.Game
                 return;
             }
 
+            if (_dialogueRunner.Current.Choices.Count > 0) return;
             _dialogueRunner.Advance();
             PlaySfx("ui_confirm");
             CheckDialogueFinished();
@@ -438,7 +448,7 @@ namespace BTH.Game
 
         public void ChooseCutsceneOption(int choiceIndex)
         {
-            if (_dialogueRunner == null || _dialogueRunner.IsFinished) return;
+            if (!HasActiveDialogue || _isPaused || HasUtilityModal || !_cutscene.IsLineComplete) return;
             if (choiceIndex < 0 || choiceIndex >= _dialogueRunner.Current.Choices.Count) return;
 
             _dialogueRunner.Choose(choiceIndex);
@@ -448,17 +458,22 @@ namespace BTH.Game
 
         public void SkipCutscene()
         {
-            if (_dialogueRunner == null || _dialogueRunner.IsFinished) return;
+            if (!HasActiveDialogue || _isPaused || HasUtilityModal) return;
             int safety = 0;
+            DialogueNode lastNode = _dialogueRunner.Current;
             while (_dialogueRunner != null && !_dialogueRunner.IsFinished && safety++ < 40)
             {
+                lastNode = _dialogueRunner.Current;
                 if (_dialogueRunner.Current.Choices.Count > 0)
                 {
+                    _cutscene.ShowNode(_dialogueRunner.Current, PlaySfx, TriggerCameraShake);
                     _cutscene.CompleteCurrentLine(_dialogueRunner.Current);
                     break;
                 }
                 _dialogueRunner.Advance();
             }
+            if (_dialogueRunner.IsFinished && _dialogueRunner.Ending != StageResult.None)
+                _cutscene.ShowNode(lastNode, null, null);
             PlaySfx("ui_confirm");
             CheckDialogueFinished();
         }
@@ -690,6 +705,13 @@ namespace BTH.Game
 
             _eventSubs.Add(ev.Subscribe<RewindPerformedEvent>((in RewindPerformedEvent e) =>
             {
+                _dialogueRunner = null;
+                _cutscene.Reset();
+                _screenState = AppScreenState.Playing;
+                _outroShownForStage = false;
+                _isPaused = false;
+                CloseAllModals();
+                ApplyAudioOptions();
                 _transitionTimer = 0f;
                 _enemyBeatTimer = 0f;
                 _duelVfxTimer = 0f;
@@ -950,9 +972,10 @@ namespace BTH.Game
             if (_screenState == AppScreenState.Cutscene)
             {
                 SetBoardVisibility(false);
-                if (!_isPaused && _dialogueRunner != null && !_dialogueRunner.IsFinished)
+                if (!_isPaused && !HasUtilityModal && HasActiveDialogue)
                 {
-                    _cutscene.Tick(udt, _dialogueRunner.Current, PlaySfx, TriggerCameraShake);
+                    _cutscene.Tick(udt * Mathf.Clamp(_options.AnimationSpeed, 0.5f, 2.5f),
+                        _dialogueRunner.Current, PlaySfx, TriggerCameraShake);
                     HandleCutsceneShortcuts();
                 }
                 return;
@@ -1030,14 +1053,18 @@ namespace BTH.Game
         private void HandleCutsceneShortcuts()
         {
             var kb = Keyboard.current;
-            if (kb == null || _showSettingsModal || _showLearnedSkillsModal) return;
+            if (kb == null || _isPaused || HasUtilityModal || !HasActiveDialogue) return;
 
-            if (_dialogueRunner != null && !_dialogueRunner.IsFinished)
+            if (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame)
             {
-                if (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame)
-                {
-                    AdvanceOrCompleteCutscene();
-                }
+                AdvanceOrCompleteCutscene();
+                return;
+            }
+            if (_cutscene.IsLineComplete && _dialogueRunner.Current.Choices.Count > 0)
+            {
+                if (kb.digit1Key.wasPressedThisFrame) ChooseCutsceneOption(0);
+                else if (kb.digit2Key.wasPressedThisFrame) ChooseCutsceneOption(1);
+                else if (kb.digit3Key.wasPressedThisFrame) ChooseCutsceneOption(2);
             }
         }
 
@@ -1310,16 +1337,19 @@ namespace BTH.Game
 
         private void CheckDialogueFinished()
         {
-            if (_dialogueRunner != null && _dialogueRunner.IsFinished)
+            if (_dialogueRunner == null) return;
+            if (!_dialogueRunner.IsFinished)
             {
-                if (_dialogueRunner.Ending != StageResult.None)
-                {
-                    _session.State.Turn.FinishStage(_dialogueRunner.Ending);
-                }
-                _dialogueRunner = null;
-                _screenState = AppScreenState.Playing;
-                UpdateBoardVisibility();
+                _cutscene.ShowNode(_dialogueRunner.Current, PlaySfx, TriggerCameraShake);
+                return;
             }
+            StageResult ending = _dialogueRunner.Ending;
+            _dialogueRunner = null;
+            if (ending == StageResult.None) _cutscene.Reset();
+            else _cutscene.HoldScene();
+            _screenState = AppScreenState.Playing;
+            if (ending != StageResult.None) _session.State.Turn.FinishStage(ending);
+            UpdateBoardVisibility();
         }
 
         private void InitStyles()
@@ -1335,7 +1365,6 @@ namespace BTH.Game
             _boldLabelStyle = _hud.Bold;
             _centerBoldStyle = new GUIStyle(_boldLabelStyle) { alignment = TextAnchor.MiddleCenter };
             _centerBoldStyle.normal.textColor = new Color(0.97f, 0.95f, 0.88f);
-            _dialogueTextStyle = new GUIStyle(_modals.Body) { fontSize = 15 };
             _phase2BannerStyle = new GUIStyle(_modals.TitleStyle) { fontSize = 30, alignment = TextAnchor.MiddleCenter };
             _popupStyle = new GUIStyle(_boldLabelStyle) { fontSize = 15, alignment = TextAnchor.MiddleCenter };
             _btnStyle = new GUIStyle(_hud.ButtonStyle) { alignment = TextAnchor.MiddleLeft };
@@ -1390,25 +1419,24 @@ namespace BTH.Game
             bool hasOverlayModal = _isPaused || _showSettingsModal || _showLearnedSkillsModal ||
                                    _showLoreModal || _showTutorialModal || _showCreditsModal || _showBattleInfo;
             _hud.Backing(_screenState == AppScreenState.Playing && !_session.State.Duel.IsActive);
-            GUI.enabled = wasEnabled && !isTransitioning && !hasOverlayModal && !_session.State.IsOver;
+            GUI.enabled = wasEnabled && !isTransitioning && !hasOverlayModal &&
+                (HasActiveDialogue || !_session.State.IsOver);
 
-            if (_screenState == AppScreenState.Cutscene && _dialogueRunner != null && !_dialogueRunner.IsFinished)
+            if (HasActiveDialogue)
             {
                 _cutscene.Draw(
                     _dialogueRunner,
-                    _panelStyle,
-                    _headerStyle,
-                    _dialogueTextStyle,
-                    _mutedLabelStyle,
-                    _centerBtnStyle,
-                    _centerActiveBtnStyle,
-                    _centerBoldStyle,
-                    DrawRect,
-                    DrawSpriteOnGui,
+                    _session.Knowledge,
+                    _modals,
                     AdvanceOrCompleteCutscene,
                     ChooseCutsceneOption,
                     SkipCutscene,
                     TogglePause);
+            }
+            else if ((_session.State.Result == StageResult.EndingA || _session.State.Result == StageResult.EndingB) &&
+                     _cutscene.Scene != null)
+            {
+                _cutscene.DrawEndingBackdrop(_modals);
             }
             else
             {
@@ -1436,7 +1464,7 @@ namespace BTH.Game
             }
 
             DrawActiveUtilityModals();
-            if (_session.State.IsOver && !hasOverlayModal) DrawStageResultModal();
+            if (CanShowStageResult && !hasOverlayModal) DrawStageResultModal();
             GUI.matrix = gameplayMatrix;
 
             if (isTransitioning)

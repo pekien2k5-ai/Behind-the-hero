@@ -739,5 +739,62 @@ namespace BTH.Core.Tests
             Assert.That(session.Knowledge.HasSeenBossSkill(bossSkill), Is.True,
                 "Khi Rewind quay lại vòng 1, chiêu đã Clash vẫn phải được ghi nhớ.");
         }
+
+        [Test]
+        public void DialogueScenes_AllNodesReferenceExistingBackgroundsActorsAndProps()
+        {
+            string root = TestContext.CurrentContext.TestDirectory;
+            while (root != null && !Directory.Exists(Path.Combine(root, "Assets")))
+                root = Directory.GetParent(root)?.FullName;
+            Assert.That(root, Is.Not.Null);
+            foreach (var stage in StageCatalog.All())
+            {
+                foreach (bool outro in new[] { false, true })
+                {
+                    var graph = outro ? DialogueCatalog.GetOutro(stage.Id) : DialogueCatalog.GetIntro(stage.Id);
+                    foreach (var node in graph.Nodes)
+                    {
+                        var scene = DialogueSceneCatalog.Resolve(stage.Id, outro, node.Id);
+                        string background = Path.Combine(root, "Assets", "Resources", scene.BackgroundResource + ".png");
+                        Assert.That(File.Exists(background), Is.True, node.Id + ": " + background);
+                        Assert.That(scene.Actors.Length, Is.InRange(1, 3), node.Id);
+                        foreach (var actor in scene.Actors)
+                        {
+                            Assert.That(actor.CenterX, Is.InRange(0f, 1f), node.Id);
+                            string sheet = Path.Combine(root, "Assets", "Resources", "Art", "Spritesheets", actor.UnitId + ".png");
+                            Assert.That(File.Exists(sheet), Is.True, node.Id + ": " + sheet);
+                        }
+                        foreach (string prop in scene.Props)
+                            Assert.That(File.Exists(Path.Combine(root, "Assets", "Resources", "Art", "Tilesets", prop + ".png")),
+                                Is.True, node.Id + ": " + prop);
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void MalkorOutro_ShowsThreeCharacters_WithEosphorosExhaustedAndAlive()
+        {
+            var scene = DialogueSceneCatalog.Resolve("stage-4", true, "s4_story_end_1");
+            Assert.That(scene.Actors.Length, Is.EqualTo(3));
+            Assert.That(scene.Actors.Single(a => a.UnitId == UnitCatalog.EosphorosId).Pose,
+                Is.EqualTo(DialoguePose.Weary));
+            Assert.That(scene.Actors.Single(a => a.UnitId == UnitCatalog.DemonKingMalkorId).Pose,
+                Is.EqualTo(DialoguePose.Fallen));
+        }
+
+        [Test]
+        public void EndingScenes_CloseTheLoop_AndReturnToTheCorrectPlace()
+        {
+            var choice = DialogueSceneCatalog.Resolve("stage-5", true, "s5_end_1");
+            Assert.That(choice.Actors.Single(a => a.UnitId == UnitCatalog.FallenEosphorosId).Pose,
+                Is.EqualTo(DialoguePose.Weary));
+            var endingA = DialogueSceneCatalog.Resolve("stage-5", true, "ending_a_3");
+            Assert.That(endingA.BackgroundResource, Is.EqualTo("Art/Menu/title_sanctuary"));
+            Assert.That(endingA.Actors.Single().UnitId, Is.EqualTo(UnitCatalog.EosphorosId));
+            var endingB = DialogueSceneCatalog.Resolve("stage-5", true, "ending_b_monologue_2");
+            Assert.That(endingB.Actors.Single().UnitId, Is.EqualTo(UnitCatalog.WandererId));
+            Assert.That(endingB.VfxId, Is.Null);
+        }
     }
 }

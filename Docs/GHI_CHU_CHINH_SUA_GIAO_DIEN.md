@@ -101,3 +101,33 @@ Các bảng dùng `CalculateMenuMatrix()` để giữ tỷ lệ, kể cả khi m
 ![Bản dựng HUD và cửa sổ thông tin chiến trận](Previews/battle_hud_overview.png)
 
 Kiểm tra: biên dịch Core/Content/Game/UI với DLL Unity 6000.6.12f1, 0 cảnh báo/0 lỗi; kiểm tra tách vùng HUD/bàn cờ và căn khớp camera/chuột trên 8 kích thước màn hình (16:9, 16:10, 4:3 và màn hình rộng). Ảnh là bản dựng bố cục dùng asset gốc và dữ liệu Core; cần kiểm tra trực tiếp trong Unity Play Mode các nút/slider, phím tắt, cửa sổ thông tin, kết quả trận và luồng Duel.
+
+## 8. Hội thoại và dàn cảnh theo cốt truyện — 2026-12-04
+
+GameBootstrap cho phép thao tác hội thoại sau chiến thắng và chỉ hiện bảng kết quả khi đoạn thoại hoàn tất. Rewind xóa phiên thoại đang phát, trở về pha chiến đấu và đặt lại cờ phát đoạn kết của ải. Space/Enter hiện hết chữ rồi mới chuyển câu. Node lựa chọn nhận chuột hoặc phím số sau khi hiện đủ nội dung. Tạm dừng và cửa sổ chức năng chặn cả tiến lời thoại lẫn bỏ qua.
+
+DialogueBoxView dùng khung đồng cổ của MenuModalView, chân dung riêng và chữ 18 px trong không gian UI 1280×720. Chiều cao hộp được đo theo toàn bộ lời thoại và số lựa chọn, có thanh cuộn cho đoạn dài. Vùng nút lựa chọn được bố trí riêng bên dưới nội dung.
+
+DialogueSceneCatalog mô tả địa điểm, nhân vật, tư thế, đạo cụ và hiệu ứng theo từng node. CutsceneController dựng cảnh từ các chỉ dẫn này.
+
+| Đoạn truyện | Dàn cảnh |
+|---|---|
+| Oakhaven và lời nguyền | Kẻ Lang Thang đi qua tàn tích, sau đó xuất hiện mệt mỏi tại nơi trú chân ven kinh đô. |
+| Eosphoros cứu giúp | Hai nhân vật đứng gần nhau, dùng hiệu ứng thánh thuật sẵn có minh họa sự cứu giúp. |
+| Hầm mộ và hành lang | Cảnh đồng hành có Eosphoros. Cảnh đối chất chuyển sang Boss của khu vực. |
+| Trận Malkor | Cả ba nhân vật xuất hiện. Eosphoros ở vị trí phía sau trong trạng thái kiệt sức. Đoạn chiến thắng cho thấy Malkor gục xuống. |
+| Khải hoàn và phản bội | Nền thánh điện hiện có cho phần hào quang công khai, nền mật thất cho cuộc đối chất. |
+| Hai kết thúc | Nhánh A kết ở hình ảnh Eosphoros trở lại thánh điện. Nhánh B kết ở Kẻ Lang Thang một mình rời đi. Cảnh cuối tiếp tục làm nền cho bảng kết quả. |
+
+Tài nguyên sử dụng gồm năm nền Duel, nền menu thánh điện, sprite, chân dung, tile đạo cụ và VFX đã có. Đối chiếu SHA-256 cho toàn bộ 318 file Art/Audio ban đầu được dùng để kiểm tra việc bảo toàn tài nguyên.
+
+![Bản dựng xem trước bốn cảnh hội thoại](Previews/dialogue-overview.png)
+
+Ảnh được dựng từ chỉ dẫn cảnh, tài nguyên hiện có và tọa độ giao diện để soát bố cục.
+
+Kiểm chứng trong lượt chỉnh sửa:
+
+- 102/102 test Core/Content đạt, gồm kiểm tra tài nguyên của các node và nhân vật ở các cảnh kết thúc.
+- Mã Core/Content/Game/UI và mã PlayMode test biên dịch với DLL Unity 6000.6.12f1, 0 cảnh báo, 0 lỗi.
+- Bộ PlayMode hiện có thêm ca kiểm tra thắng → hội thoại → kết quả → Rewind → thắng lại, hai lựa chọn Ending A/B và thao tác khi tạm dừng.
+- Lượt chạy PlayMode trên bản sao dự án bị dừng tại dịch vụ BuildReportRestService/HttpListener của Editor trong môi trường kiểm thử. Chưa có kết quả thực thi PlayMode cho lượt này.

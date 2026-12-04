@@ -118,5 +118,94 @@ namespace BTH.PlayMode.Tests
             Assert.That(_boot.Session.Knowledge.Deaths, Is.Zero);
             Assert.That(_boot.Session.Knowledge.KnownBossSkillCount, Is.Zero);
         }
+
+        [UnityTest]
+        public IEnumerator Victory_OutroFinishesBeforeResult_AndRewindAllowsOutroAgain()
+        {
+            _boot.LoadStage("stage-1", playIntro: false);
+            _boot.Session.EnterDuel();
+            WinCurrentDuel();
+            Assert.That(_boot.HasActiveDialogue, Is.True);
+            Assert.That(_boot.CanShowStageResult, Is.False);
+
+            _boot.SkipCutscene();
+            Assert.That(_boot.HasActiveDialogue, Is.False);
+            Assert.That(_boot.CanShowStageResult, Is.True);
+            _boot.Session.State.Snapshots.Rewind();
+            Assert.That(_boot.ScreenState, Is.EqualTo(AppScreenState.Playing));
+            Assert.That(_boot.ActiveDialogue, Is.Null);
+            Assert.That(_boot.Session.State.IsOver, Is.False);
+
+            WinCurrentDuel();
+            Assert.That(_boot.HasActiveDialogue, Is.True);
+            Assert.That(_boot.ActiveDialogue.Current.Id, Is.EqualTo("s1_end_1"));
+            Assert.That(_boot.CanShowStageResult, Is.False);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Stage5_EndingA_StaysInteractiveAfterVictory()
+        {
+            yield return CompleteEnding(0, StageResult.EndingA);
+        }
+
+        [UnityTest]
+        public IEnumerator Stage5_EndingB_StaysInteractiveAfterVictory()
+        {
+            yield return CompleteEnding(1, StageResult.EndingB);
+        }
+
+        private IEnumerator CompleteEnding(int choice, StageResult ending)
+        {
+            _boot.LoadStage("stage-5", playIntro: false);
+            _boot.Session.EnterDuel();
+            WinCurrentDuel();
+            Assert.That(_boot.HasActiveDialogue, Is.True);
+            Assert.That(_boot.CanShowStageResult, Is.False);
+            Assert.That(_boot.ActiveDialogue.Current.Choices.Count, Is.EqualTo(2));
+
+            // Space hoàn tất dòng chữ của node lựa chọn, sau đó mới nhận phím số hoặc nút bấm.
+            _boot.AdvanceOrCompleteCutscene();
+            Assert.That(_boot.Cutscene.IsLineComplete, Is.True);
+            _boot.ChooseCutsceneOption(choice);
+            _boot.SkipCutscene();
+            Assert.That(_boot.Session.State.Result, Is.EqualTo(ending));
+            Assert.That(_boot.ActiveDialogue, Is.Null);
+            Assert.That(_boot.CanShowStageResult, Is.True);
+            string finalActor = ending == StageResult.EndingA ? "eosphoros" : "wanderer";
+            Assert.That(_boot.Cutscene.Scene.Actors.Single().UnitId, Is.EqualTo(finalActor));
+            Assert.That(_boot.Cutscene.Scene.BackgroundResource, Is.EqualTo("Art/Menu/title_sanctuary"));
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator PausedDialogue_RejectsAdvanceAndSkip()
+        {
+            _boot.StartNewGame();
+            string node = _boot.ActiveDialogue.Current.Id;
+            _boot.SetPaused(true);
+            _boot.AdvanceOrCompleteCutscene();
+            _boot.SkipCutscene();
+            Assert.That(_boot.ActiveDialogue.Current.Id, Is.EqualTo(node));
+            Assert.That(_boot.Cutscene.IsLineComplete, Is.False);
+            _boot.SetPaused(false);
+            _boot.AdvanceOrCompleteCutscene();
+            Assert.That(_boot.Cutscene.IsLineComplete, Is.True);
+            yield return null;
+        }
+
+        private void WinCurrentDuel()
+        {
+            int rounds = 0;
+            while (!_boot.Session.State.IsOver && rounds++ < 20)
+            {
+                var player = _boot.Session.State.Units.Player;
+                var option = _boot.Session.State.Duel.GetOptions()
+                    .First(o => o.Prediction.Result == ClashResult.Win);
+                var result = _boot.Session.TryExecute(ActionRequest.ClashSkill(player.Id, option.SkillId));
+                Assert.That(result.Success, Is.True, result.Message);
+            }
+            Assert.That(_boot.Session.State.Result, Is.EqualTo(StageResult.Victory));
+        }
     }
 }
