@@ -433,7 +433,12 @@ namespace BTH.UI
                     if (!active) continue;
 
                     var rig = cutscene.GetActorSnapshot(i);
-                    var frames = ArtCatalog.GetUnitAnimFrames(rig.Cue.UnitId, rig.Animation);
+                    // Sheet Morbida xen tư thế niệm phép vào cả hàng Idle/Walk.
+                    // Giữ frame đứng khi chờ và khi đi vào cảnh để tránh nháy giữa hai tư thế.
+                    bool stillPose = rig.Cue.UnitId == UnitCatalog.PlagueWitchId &&
+                                     (rig.Animation == UnitAnimState.Idle || rig.Animation == UnitAnimState.Walk);
+                    var frames = ArtCatalog.GetUnitAnimFrames(rig.Cue.UnitId,
+                        stillPose ? UnitAnimState.Idle : rig.Animation);
                     if (frames == null || frames.Length == 0)
                     {
                         slot.Root.gameObject.SetActive(false);
@@ -441,7 +446,9 @@ namespace BTH.UI
                     }
 
                     int frameIndex;
-                    if (rig.Animation == UnitAnimState.Death)
+                    if (stillPose)
+                        frameIndex = 0;
+                    else if (rig.Animation == UnitAnimState.Death)
                         frameIndex = Mathf.Min(Mathf.FloorToInt(rig.Age * 7f), Mathf.Min(1, frames.Length - 1));
                     else if (rig.Animation == UnitAnimState.Attack)
                         frameIndex = Mathf.Min(Mathf.FloorToInt(rig.Age * 8f), frames.Length - 1);
@@ -480,7 +487,16 @@ namespace BTH.UI
                         slot.NameTagRoot.SetActive(speaking);
                         if (speaking && slot.NameTagText != null)
                         {
-                            BthUiUtils.SetText(slot.NameTagText, CutsceneController.ResolveActorName(rig.Cue.UnitId));
+                            string actorName = CutsceneController.ResolveActorName(rig.Cue.UnitId);
+                            BthUiUtils.SetText(slot.NameTagText, actorName);
+                            slot.NameTagText.color = new Color(0.92f, 0.84f, 0.63f, 1f);
+                            slot.NameTagText.fontSize = 16f;
+                            slot.NameTagText.fontStyle = FontStyles.Bold;
+                            if (slot.NameTagRoot.transform is RectTransform tagRect)
+                            {
+                                float width = Mathf.Ceil(Mathf.Clamp(slot.NameTagText.GetPreferredValues(actorName).x + 36f, 136f, 280f));
+                                tagRect.sizeDelta = new Vector2(width, 38f);
+                            }
                         }
                     }
                 }
