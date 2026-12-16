@@ -209,19 +209,21 @@ namespace BTH.Game
         private static string ResolveTileKey(TerrainId terrain, string stageId, int x, int y)
         {
             string val = (terrain.Value ?? "floor").ToLowerInvariant();
-            bool alt = ((x + y) & 1) == 1;
+
+            // Mỗi loại ô dùng hình ảnh nhất quán với chức năng gameplay.
+            // Không xen kẽ ảnh lưới sắt/hố chông theo chẵn-lẻ: sàn thường phải
+            // nhìn như sàn, còn hình chông chỉ xuất hiện trên ô bẫy chông thật.
 
             switch (val)
             {
                 case "wall":
-                    if (stageId == "stage-2") return alt ? "wall_moss" : "wall_stone";
-                    if (stageId == "stage-3") return alt ? "wall_grate" : "wall_stone";
-                    if (stageId == "stage-4") return alt ? "wall_cracked" : "torch_lit";
-                    if (stageId == "stage-5") return alt ? "pillar_intact" : "wall_stone";
-                    return alt ? "wall_cracked" : "wall_stone";
+                    if (stageId == "stage-2") return "wall_moss";
+                    if (stageId == "stage-4") return "wall_cracked";
+                    if (stageId == "stage-5") return "pillar_intact";
+                    return "wall_stone";
 
                 case "pit":
-                    return alt ? "pit_spikes" : "pit_stairs";
+                    return "pit_stairs";
 
                 case "cracked":
                     return "floor_cracked_stone";
@@ -230,20 +232,19 @@ namespace BTH.Game
                     return "trap_spikes";
 
                 case "poison":
-                    return alt ? "poison_swamp" : "poison_puddle";
+                    return "poison_swamp";
 
                 case "lava":
                     return "lava_pool";
 
                 case "chest":
-                    return alt ? "chest_gold" : "chest_iron";
+                    return "chest_gold";
 
                 default:
-                    if (stageId == "stage-2") return alt ? "floor_moss" : "floor_oakhaven";
-                    if (stageId == "stage-3") return alt ? "floor_grate" : "floor_oakhaven";
-                    if (stageId == "stage-4") return alt ? "floor_dirt" : "floor_brick";
-                    if (stageId == "stage-5") return alt ? "floor_brick" : "floor_cobble";
-                    return alt ? "floor_oakhaven" : "floor_cobble";
+                    if (stageId == "stage-2") return "floor_moss";
+                    if (stageId == "stage-4") return "floor_brick";
+                    if (stageId == "stage-5") return "floor_cobble";
+                    return "floor_oakhaven";
             }
         }
 

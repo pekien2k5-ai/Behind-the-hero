@@ -120,6 +120,53 @@ namespace BTH.PlayMode.Tests
         }
 
         [UnityTest]
+        public IEnumerator AllStages_RenderActualHazardsWithoutCheckerboardTrapAppearance()
+        {
+            foreach (var stage in BTH.Content.Stages.StageCatalog.All())
+            {
+                _boot.LoadStage(stage.Id, playIntro: false);
+                yield return null;
+
+                var state = _boot.Session.State;
+                var board = GameObject.Find("BoardRoot").transform;
+                var floorTextures = new System.Collections.Generic.HashSet<Texture2D>();
+                var trapTexture = Resources.Load<Texture2D>("Art/Tilesets/trap_spikes");
+                Assert.That(trapTexture, Is.Not.Null);
+                int actualTraps = 0;
+                int renderedTraps = 0;
+
+                for (int y = 0; y < state.Grid.Height; y++)
+                {
+                    for (int x = 0; x < state.Grid.Width; x++)
+                    {
+                        var coord = new GridCoord(x, y);
+                        var cell = state.Grid.Get(coord);
+                        var tile = board.Find("Tile_" + x + "_" + y).GetComponent<SpriteRenderer>();
+                        Assert.That(tile.enabled, Is.True, stage.Id + " " + coord);
+                        Assert.That(tile.sprite, Is.Not.Null, stage.Id + " " + coord);
+                        var texture = tile.sprite.texture;
+
+                        if (cell.Terrain == BTH.Content.Terrain.TerrainCatalog.SpikeTrap) actualTraps++;
+                        else Assert.That(texture.name.Contains("spike"), Is.False,
+                            stage.Id + " " + coord + ": ô không phải bẫy chông nhưng hiện hình chông.");
+                        if (texture == trapTexture) renderedTraps++;
+
+                        if (cell.Terrain == TerrainId.Floor)
+                        {
+                            floorTextures.Add(texture);
+                            Assert.That(texture.name.Contains("grate"), Is.False,
+                                "Sàn thường không được hiển thị như lưới bẫy: " + stage.Id + " " + coord);
+                        }
+                    }
+                }
+
+                Assert.That(renderedTraps, Is.EqualTo(actualTraps), stage.Id);
+                Assert.That(floorTextures.Count, Is.EqualTo(1),
+                    "Sàn cùng loại không được xen kẽ hình theo ô chẵn/lẻ: " + stage.Id);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator Victory_OutroFinishesBeforeResult_AndRewindAllowsOutroAgain()
         {
             _boot.LoadStage("stage-1", playIntro: false);
