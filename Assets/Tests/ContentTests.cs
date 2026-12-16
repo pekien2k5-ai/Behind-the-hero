@@ -172,13 +172,18 @@ namespace BTH.Core.Tests
             Assert.IsNotNull(player);
             Assert.IsNotNull(boss);
 
-            var moveRes = session.TryExecute(ActionRequest.Move(player.Id, new GridCoord(3, 2)));
-            Assert.IsTrue(moveRes.Success, moveRes.Message);
+            // Vòng dưới cụm tường đổ, rồi tiến vào cạnh Boss; không dùng hồi máu giả lập.
+            Assert.That(session.TryExecute(ActionRequest.Move(player.Id, new GridCoord(2, 1))).Success, Is.True);
+            Assert.That(session.EndTurn().Success, Is.True);
+            Assert.That(session.TryExecute(ActionRequest.Move(player.Id, new GridCoord(4, 1))).Success, Is.True);
+            Assert.That(session.EndTurn().Success, Is.True);
 
             var hit1 = session.TryExecute(ActionRequest.Skill(player.Id, "swift-slash", boss.Position));
             Assert.IsTrue(hit1.Success, hit1.Message);
 
-            session.EndTurn();
+            // Rời vùng rìu đã báo trước nhưng vẫn đứng cạnh Boss để phản công lượt sau.
+            Assert.That(session.TryExecute(ActionRequest.Move(player.Id, new GridCoord(5, 2))).Success, Is.True);
+            Assert.That(session.EndTurn().Success, Is.True);
             var hit2 = session.TryExecute(ActionRequest.Skill(player.Id, "swift-slash", boss.Position));
             Assert.IsTrue(hit2.Success, hit2.Message);
 
@@ -288,11 +293,18 @@ namespace BTH.Core.Tests
         {
             var session = ContentCatalog.CreateSession();
             var stage = StageCatalog.CreateStage3();
+            // Cố định hình học và giữ chân Boss để chỉ kiểm tra vật cản của tia thương.
+            stage.Terrains.Clear();
+            stage.PlayerSpawn = new GridCoord(2, 4);
+            stage.Spawns.Clear();
+            stage.Spawns.Add(new UnitSpawnDefinition(UnitCatalog.CreateAbyssKnight(), new GridCoord(4, 4)));
             var pillar = new GridCoord(3, 4);
             stage.Terrains.Add(TerrainCatalog.CreateOverride(pillar.X, pillar.Y, TerrainId.Wall));
             session.StartStage(stage);
             var state = session.State;
             var player = state.Units.Player;
+            var boss = state.Units.Boss;
+            boss.Statuses.Add(new RootStatus(3), new StatusContext(boss, state.Events, state.Units));
 
             Assert.That(session.EndTurn().Success, Is.True);
             Assert.That(state.Units.Boss.Center + GridCoord.West, Is.EqualTo(pillar));
@@ -430,13 +442,14 @@ namespace BTH.Core.Tests
             Assert.IsNotNull(reachable);
             Assert.Greater(reachable.Count, 0);
 
-            var path = TacticalNavigator.PreviewPlayerPath(session.State, new GridCoord(3, 2));
+            var target = new GridCoord(2, 1);
+            var path = TacticalNavigator.PreviewPlayerPath(session.State, target);
             Assert.GreaterOrEqual(path.Count, 2);
 
             var player = session.State.Units.Player;
             var startPos = player.Position;
-            session.TryExecute(ActionRequest.Move(player.Id, new GridCoord(3, 2)));
-            Assert.AreEqual(new GridCoord(3, 2), session.State.Units.Player.Position);
+            Assert.That(session.TryExecute(ActionRequest.Move(player.Id, target)).Success, Is.True);
+            Assert.AreEqual(target, session.State.Units.Player.Position);
 
             bool rewound = TacticalNavigator.TryRewind(session);
             Assert.IsTrue(rewound);

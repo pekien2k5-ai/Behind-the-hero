@@ -362,25 +362,58 @@ namespace BTH.Content.Brains
                 return self.Position;
             }
 
+            // BFS theo vị trí neo của toàn bộ footprint: tìm đường vòng quanh cụm trụ,
+            // kể cả khi bước đầu phải tạm đi xa người chơi hơn. Chỉ thực hiện một bước/lượt.
+            // Thứ tự Directions4 cố định giữ kết quả Plan tất định và phù hợp với Rewind.
+            var frontier = new Queue<GridCoord>();
+            var firstSteps = new Dictionary<GridCoord, GridCoord>();
+            frontier.Enqueue(self.Position);
+            firstSteps.Add(self.Position, self.Position);
             GridCoord best = self.Position;
             int bestDist = MinFootprintDistance(self.Position, self.SizeX, self.SizeY, goal);
-            for (int i = 0; i < GridShapes.Directions4.Length; i++)
-            {
-                var cand = self.Position + GridShapes.Directions4[i];
-                if (!state.Grid.InBounds(cand)) continue;
-                var cell = state.Grid.Get(cand);
-                if (cell.IsHazard && !self.Move.IgnoresHazard) continue;
-                if (cell.TurnsUntilCollapse == 1 && !self.Move.CanFly) continue;
-                if (!state.Units.CanPlace(self.Definition, cand, self.Id)) continue;
 
-                int d = MinFootprintDistance(cand, self.SizeX, self.SizeY, goal);
+            while (frontier.Count > 0)
+            {
+                var current = frontier.Dequeue();
+                int d = MinFootprintDistance(current, self.SizeX, self.SizeY, goal);
+                if (d <= 1)
+                    return firstSteps[current];
+
                 if (d < bestDist)
                 {
                     bestDist = d;
-                    best = cand;
+                    best = firstSteps[current];
+                }
+
+                for (int i = 0; i < GridShapes.Directions4.Length; i++)
+                {
+                    var next = current + GridShapes.Directions4[i];
+                    if (firstSteps.ContainsKey(next) || !CanOccupySafely(self, next, state)) continue;
+
+                    firstSteps.Add(next, current == self.Position ? next : firstSteps[current]);
+                    frontier.Enqueue(next);
                 }
             }
+
+            // Mục tiêu chưa tiếp cận được: tiến tới vị trí an toàn gần nhất có thể.
             return best;
+        }
+
+        private static bool CanOccupySafely(UnitState self, GridCoord anchor, GameState state)
+        {
+            if (!state.Units.CanPlace(self.Definition, anchor, self.Id)) return false;
+
+            for (int dx = 0; dx < self.SizeX; dx++)
+            {
+                for (int dy = 0; dy < self.SizeY; dy++)
+                {
+                    var cell = state.Grid.Get(new GridCoord(anchor.X + dx, anchor.Y + dy));
+                    if (cell.IsLocked || (cell.IsHazard && !self.Move.IgnoresHazard)) return false;
+                    if (cell.TurnsUntilCollapse == 1 && !self.Move.CanFly) return false;
+                }
+            }
+
+            return true;
         }
     }
 

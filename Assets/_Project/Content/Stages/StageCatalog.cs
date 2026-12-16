@@ -22,29 +22,24 @@ namespace BTH.Content.Stages
                 Height = 8,
                 TurnLimit = 22,
                 Player = UnitCatalog.CreateWanderer(),
-                PlayerSpawn = new GridCoord(2, 2),
+                PlayerSpawn = new GridCoord(1, 2),
                 BossId = UnitCatalog.AshenExecutionerId,
                 Clash = DuelCatalog.CreateClashStage1(),
                 Duel = DuelCatalog.CreateDuelStage1()
             };
 
-            stage.Spawns.Add(new UnitSpawnDefinition(UnitCatalog.CreateAshenExecutioner(), new GridCoord(4, 2)));
+            stage.Spawns.Add(new UnitSpawnDefinition(UnitCatalog.CreateAshenExecutioner(), new GridCoord(6, 2)));
 
-            // Bố cục câu đố Ải 1: Trụ đá đổ nát chắn góc, cầu đá nứt ở trung tâm, vực thẳm và rương di vật
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(1, 5, TerrainId.Wall));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(6, 5, TerrainId.Wall));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(1, 1, TerrainId.Wall));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(6, 1, TerrainId.Wall));
-
-            // Sàn nứt (sập sau 3 lượt) & hố chông vực thẳm hai bên sườn
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(3, 4, TerrainId.Cracked, collapseTurns: 3));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(4, 4, TerrainId.Cracked, collapseTurns: 3));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(0, 3, TerrainId.Pit));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(7, 3, TerrainId.Pit));
-
-            // Rương kho báu (+4 HP khi bước vào) & Bẫy chông sắt
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(3, 6, TerrainId.Chest));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(5, 4, TerrainCatalog.SpikeTrap));
+            // Hai cụm tường đổ so le: vòng dưới ổn định, đường trên có cầu nứt và rương.
+            ApplyLayout(stage, 3,
+                "........",
+                "...C....",
+                "O...##..",
+                "O..XX#..",
+                "..#.....",
+                "..#.....",
+                ".....^.O",
+                "......OO");
 
             return stage;
         }
@@ -59,29 +54,26 @@ namespace BTH.Content.Stages
                 Height = 9,
                 TurnLimit = 24,
                 Player = UnitCatalog.CreateWanderer(),
-                PlayerSpawn = new GridCoord(2, 3),
+                PlayerSpawn = new GridCoord(1, 3),
                 BossId = UnitCatalog.PlagueWitchId,
                 Clash = DuelCatalog.CreateClashStage2(),
                 Duel = DuelCatalog.CreateDuelStage2()
             };
 
-            stage.Spawns.Add(new UnitSpawnDefinition(UnitCatalog.CreatePlagueWitch(), new GridCoord(5, 3)));
+            stage.Spawns.Add(new UnitSpawnDefinition(UnitCatalog.CreatePlagueWitch(), new GridCoord(7, 3)));
 
-            // Bố cục câu đố Ải 2: Hành lang đá nổi giữa đầm lầy độc (Poison 3 HP/lượt) và tường mộ cổ chắn LOS
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(3, 5, TerrainId.Wall));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(5, 5, TerrainId.Wall));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(3, 1, TerrainId.Wall));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(5, 1, TerrainId.Wall));
-
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(1, 4, TerrainId.Poison));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(2, 5, TerrainId.Poison));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(4, 4, TerrainId.Poison));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(6, 4, TerrainId.Poison));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(7, 3, TerrainId.Poison));
-
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(4, 2, TerrainId.Cracked, collapseTurns: 3));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(1, 2, TerrainId.Pit));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(4, 7, TerrainId.Chest));
+            // Trụ mộ che tầm nhìn; hai vũng độc tạo đường tắt giữa các dải sàn khô.
+            // Lối vòng phía bắc vẫn đi được khi cầu nứt phía nam đã sập.
+            ApplyLayout(stage, 3,
+                ".........",
+                "....C....",
+                "OO...#...",
+                "O..PP#...",
+                "...PP....",
+                "...#.....",
+                "...#XPP..",
+                ".....PP.O",
+                "........O");
 
             return stage;
         }
@@ -96,33 +88,26 @@ namespace BTH.Content.Stages
                 Height = 9,
                 TurnLimit = 24,
                 Player = UnitCatalog.CreateWanderer(),
-                PlayerSpawn = new GridCoord(2, 4),
+                PlayerSpawn = new GridCoord(1, 4),
                 BossId = UnitCatalog.AbyssKnightId,
                 Clash = DuelCatalog.CreateClashStage3(),
                 Duel = DuelCatalog.CreateDuelStage3()
             };
 
-            stage.Spawns.Add(new UnitSpawnDefinition(UnitCatalog.CreateAbyssKnight(), new GridCoord(5, 4)));
+            stage.Spawns.Add(new UnitSpawnDefinition(UnitCatalog.CreateAbyssKnight(), new GridCoord(7, 4)));
 
-            // Bố cục câu đố Ải 3: Cầu đá hẹp bắc qua Vực Thẳm (Pit) + Trụ đá chắn tia thương xuyên thấu (Void Spear)
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(0, 2, TerrainId.Pit));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(1, 2, TerrainId.Pit));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(7, 2, TerrainId.Pit));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(8, 2, TerrainId.Pit));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(0, 6, TerrainId.Pit));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(1, 6, TerrainId.Pit));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(7, 6, TerrainId.Pit));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(8, 6, TerrainId.Pit));
-
-            // Trụ đá che LOS để né đòn xuyên hàng của Kỵ Sĩ Hư Không
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(3, 5, TerrainId.Wall));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(3, 3, TerrainId.Wall));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(6, 5, TerrainId.Wall));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(6, 3, TerrainId.Wall));
-
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(4, 4, TerrainId.Cracked, collapseTurns: 4));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(4, 2, TerrainCatalog.SpikeTrap));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(4, 7, TerrainId.Chest));
+            // Đường giữa thẳng để đọc tia thương; hai cánh có trụ che và lối vòng qua vực.
+            // Cầu nứt ở giữa là đường ngắn, không phải đường duy nhất sang phía Boss.
+            ApplyLayout(stage, 4,
+                "OO.....OO",
+                "OO..C..OO",
+                "O..#O...O",
+                "...#.....",
+                "....X....",
+                "......#..",
+                "O...O.#.O",
+                "OO..^..OO",
+                "OO.....OO");
 
             return stage;
         }
@@ -137,32 +122,27 @@ namespace BTH.Content.Stages
                 Height = 10,
                 TurnLimit = 25,
                 Player = UnitCatalog.CreateWanderer(),
-                PlayerSpawn = new GridCoord(2, 4),
+                PlayerSpawn = new GridCoord(1, 4),
                 BossId = UnitCatalog.DemonKingMalkorId,
                 Clash = DuelCatalog.CreateClashStage4(),
                 Duel = DuelCatalog.CreateDuelStage4()
             };
 
-            // Boss Malkor có kích thước 2x2 (chiếm (5,4), (6,4), (5,5), (6,5))
-            stage.Spawns.Add(new UnitSpawnDefinition(UnitCatalog.CreateDemonKingMalkor(), new GridCoord(5, 4)));
+            // Boss Malkor chiếm (6,4), (7,4), (6,5), (7,5).
+            stage.Spawns.Add(new UnitSpawnDefinition(UnitCatalog.CreateDemonKingMalkor(), new GridCoord(6, 4)));
 
-            // Bố cục câu đố Ải 4: Vòng vây Dung Nham (Lava 4 HP/lượt) và sàn nứt quanh Quỷ Vương 2x2
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(1, 1, TerrainId.Lava));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(2, 1, TerrainId.Lava));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(7, 1, TerrainId.Lava));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(8, 1, TerrainId.Lava));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(1, 8, TerrainId.Lava));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(2, 8, TerrainId.Lava));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(7, 8, TerrainId.Lava));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(8, 8, TerrainId.Lava));
-
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(3, 6, TerrainId.Wall));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(3, 2, TerrainId.Wall));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(4, 6, TerrainId.Cracked, collapseTurns: 3));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(4, 3, TerrainId.Cracked, collapseTurns: 3));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(0, 4, TerrainId.Pit));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(9, 4, TerrainId.Pit));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(5, 8, TerrainId.Chest));
+            // Nhánh dung nham và tường ngục ở hai cánh; trung tâm rộng cho footprint 2x2.
+            ApplyLayout(stage, 3,
+                "..........",
+                ".VV#.C.VV.",
+                "..V#V..V..",
+                "....X.....",
+                "O........O",
+                "O........O",
+                "....X.....",
+                "..V#V..V..",
+                ".VV#...VV.",
+                "..........");
 
             return stage;
         }
@@ -177,28 +157,60 @@ namespace BTH.Content.Stages
                 Height = 8,
                 TurnLimit = 25,
                 Player = UnitCatalog.CreateWanderer(),
-                PlayerSpawn = new GridCoord(2, 3),
+                PlayerSpawn = new GridCoord(1, 3),
                 BossId = UnitCatalog.FallenEosphorosId,
                 Clash = DuelCatalog.CreateClashStage5(),
                 Duel = DuelCatalog.CreateDuelStage5()
             };
 
-            stage.Spawns.Add(new UnitSpawnDefinition(UnitCatalog.CreateFallenEosphoros(), new GridCoord(5, 3)));
+            stage.Spawns.Add(new UnitSpawnDefinition(UnitCatalog.CreateFallenEosphoros(), new GridCoord(6, 3)));
 
-            // Bố cục câu đố Ải 5: Thánh đường đối xứng với 4 trụ thánh quang, vực thẳm ký ức và rương di vật
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(2, 5, TerrainId.Wall));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(5, 5, TerrainId.Wall));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(2, 1, TerrainId.Wall));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(5, 1, TerrainId.Wall));
-
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(0, 3, TerrainId.Pit));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(7, 3, TerrainId.Pit));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(3, 4, TerrainId.Cracked, collapseTurns: 3));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(4, 2, TerrainId.Cracked, collapseTurns: 3));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(3, 6, TerrainId.Chest));
-            stage.Terrains.Add(TerrainCatalog.CreateOverride(4, 6, TerrainId.Chest));
+            // Bốn cụm trụ đối xứng, nhưng đường lên rương và đường dưới có rủi ro khác nhau.
+            ApplyLayout(stage, 3,
+                "........",
+                "..#CC#..",
+                "..#.^#..",
+                "O..X...O",
+                "O......O",
+                "..#.X#..",
+                "..#..#..",
+                "........");
 
             return stage;
+        }
+
+        // Bản vẽ đọc từ trên xuống; toạ độ gameplay vẫn có gốc dưới-trái.
+        // . sàn, # tường/trụ, O vực, X sàn nứt, P độc, V dung nham, ^ chông, C rương.
+        private static void ApplyLayout(StageDefinition stage, int collapseTurns, params string[] rows)
+        {
+            if (rows.Length != stage.Height)
+                throw new System.ArgumentException("Số hàng không khớp kích thước màn: " + stage.Id);
+
+            for (int row = 0; row < rows.Length; row++)
+            {
+                if (rows[row].Length != stage.Width)
+                    throw new System.ArgumentException("Số cột không khớp kích thước màn: " + stage.Id);
+
+                for (int x = 0; x < rows[row].Length; x++)
+                {
+                    TerrainId terrain;
+                    switch (rows[row][x])
+                    {
+                        case '.': continue;
+                        case '#': terrain = TerrainId.Wall; break;
+                        case 'O': terrain = TerrainId.Pit; break;
+                        case 'X': terrain = TerrainId.Cracked; break;
+                        case 'P': terrain = TerrainId.Poison; break;
+                        case 'V': terrain = TerrainId.Lava; break;
+                        case '^': terrain = TerrainCatalog.SpikeTrap; break;
+                        case 'C': terrain = TerrainId.Chest; break;
+                        default: throw new System.ArgumentException("Ký hiệu địa hình không hợp lệ: " + rows[row][x]);
+                    }
+
+                    stage.Terrains.Add(TerrainCatalog.CreateOverride(x, stage.Height - 1 - row, terrain,
+                        collapseTurns: terrain == TerrainId.Cracked ? collapseTurns : 0));
+                }
+            }
         }
 
         public static IReadOnlyList<StageDefinition> All() => new List<StageDefinition>
@@ -215,15 +227,15 @@ namespace BTH.Content.Stages
             switch (stageId)
             {
                 case "stage-1":
-                    return "Câu đố Ải 1: Tránh đứng trên ô Sàn Nứt (sập sau 3 lượt), dụ Đao Phủ bổ Earth Crack vào khoảng trống; dùng Swift Slash hoặc Blade Guard trong Duel để làm choáng (Stagger ×2).";
+                    return "Câu đố Ải 1: Vòng qua hai cụm tường đổ; cầu Sàn Nứt ở giữa là đường tắt nhưng sập sau tối đa 3 lượt. Rẽ lên lấy rương khi cần hồi máu, né vùng Earth Crack; dùng Swift Slash hoặc Blade Guard trong Duel để làm choáng (Stagger ×2).";
                 case "stage-2":
-                    return "Câu đố Ải 2: Đi trên các dải đá khô giữa Đầm Lầy Độc (3 HP/lượt), nấp sau Trụ Đá chặn LOS; dùng Necrotic Ward / Necrotic Burst để phản độc ngược lên Vu Nữ.";
+                    return "Câu đố Ải 2: Hai vũng độc (3 HP/lượt) chia cắt các dải sàn khô. Chọn đường ngắn qua độc hoặc vòng phía bắc qua rương; dùng cụm trụ mộ chặn tầm nhìn. Necrotic Ward / Necrotic Burst có thể phản độc ngược lên Vu Nữ trong Duel.";
                 case "stage-3":
-                    return "Câu đố Ải 3: Cầu đá hẹp giữa Vực Thẳm — dùng Trụ Đá chắn tia Void Spear xuyên hàng và dùng Temporal Step dịch chuyển qua hố, mở trạng thái Flanked (×1.5 sát thương).";
+                    return "Câu đố Ải 3: Đường giữa có cầu nứt, hai cánh có lối vòng qua Vực Thẳm. Đổi hàng hoặc nấp sau cụm trụ để tránh tia Void Spear; dùng Temporal Step vượt hố và khắc chế Boss trong Duel để mở Flanked (×1.5 sát thương).";
                 case "stage-4":
-                    return "Câu đố Ải 4: Quỷ Vương Malkor chiếm 2×2 ô giữa hồ Dung Nham (4 HP/lượt); giữ khoảng cách ngoài biên footprint 2×2 và khắc chế bằng Temporal Step để tung 3 đòn kết liễu liên hoàn.";
+                    return "Câu đố Ải 4: Giữ đường xoay quanh Quỷ Vương Malkor 2×2 ở sân giữa; hai cánh có nhánh Dung Nham (4 HP/lượt), tường ngục và sàn nứt. Rương nằm phía bắc; khắc chế bằng Temporal Step trong Duel để tung 3 đòn kết liễu liên hoàn.";
                 case "stage-5":
-                    return "Câu đố Ải 5: Đối xứng Thánh Điện — né vùng chữ thập Holy Pillar quanh 4 trụ đá, đánh bại Eosphoros trong Duel để mở khóa lựa chọn 2 Kết Cục (Ending A / Ending B).";
+                    return "Câu đố Ải 5: Bốn cụm trụ đối xứng chia hai cánh Thánh Điện; phía bắc có hai rương và bẫy chông, phía nam có lối qua sàn nứt. Né Holy Pillar và tia Thánh Quang, đánh bại Eosphoros trong Duel để mở hai Kết Cục (Ending A / Ending B).";
                 default:
                     return string.Empty;
             }
