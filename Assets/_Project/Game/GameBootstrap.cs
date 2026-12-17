@@ -1431,12 +1431,13 @@ namespace BTH.Game
                     AdvanceOrCompleteCutscene,
                     ChooseCutsceneOption,
                     SkipCutscene,
-                    TogglePause);
+                    TogglePause,
+                    DialogueWidth);
             }
             else if ((_session.State.Result == StageResult.EndingA || _session.State.Result == StageResult.EndingB) &&
                      _cutscene.Scene != null)
             {
-                _cutscene.DrawEndingBackdrop(_modals);
+                _cutscene.DrawEndingBackdrop(_modals, DialogueWidth);
             }
             else
             {
@@ -1474,6 +1475,8 @@ namespace BTH.Game
 
             GUI.matrix = prevMatrix;
         }
+
+        private static float DialogueWidth => Mathf.Max(UiW, Screen.width * UiH / Mathf.Max(1, Screen.height));
 
         private static Matrix4x4 CalculateMenuMatrix()
         {
@@ -2526,6 +2529,7 @@ namespace BTH.Game
         {
             Time.timeScale = 1f;
             _mainMenu.Release();
+            _cutscene.Dispose();
             _hud?.Release();
             _modals.Release();
             UnsubscribeAll();

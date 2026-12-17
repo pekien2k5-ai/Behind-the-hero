@@ -259,11 +259,18 @@ namespace BTH.Game
 
         public void Release()
         {
-            foreach (var texture in _textures) if (texture != null) Object.Destroy(texture);
+            foreach (var texture in _textures) ReleaseOwned(texture);
             _textures.Clear();
-            if (_font != null) Object.Destroy(_font);
-            if (_scrollSkin != null) Object.Destroy(_scrollSkin);
+            ReleaseOwned(_font);
+            ReleaseOwned(_scrollSkin);
             _panel = null;
+        }
+
+        private static void ReleaseOwned(Object resource)
+        {
+            if (resource == null) return;
+            if (Application.isPlaying) Object.Destroy(resource);
+            else Object.DestroyImmediate(resource);
         }
     }
 }

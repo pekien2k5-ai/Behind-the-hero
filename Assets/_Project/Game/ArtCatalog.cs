@@ -314,6 +314,8 @@ namespace BTH.Game
                     return "vfx_brimstone_meteor";
                 case "holy-pillar":
                     return "vfx_holy_pillar";
+                case "dark-pillar":
+                    return "vfx_dark_pillar";
                 case "holy-light-slash":
                 case "holy-strike":
                 case "holy-sword-slash":

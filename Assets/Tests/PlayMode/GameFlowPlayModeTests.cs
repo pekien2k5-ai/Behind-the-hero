@@ -241,6 +241,40 @@ namespace BTH.PlayMode.Tests
             yield return null;
         }
 
+        [UnityTest]
+        public IEnumerator Stage2_MorbidaSharesTheStageDuringReply_ThenReturnsToBattle()
+        {
+            _boot.LoadStage("stage-2", playIntro: true);
+            for (int i = 0; i < 2; i++)
+            {
+                Assert.That(_boot.Cutscene.LeftActorId, Is.EqualTo("wanderer"));
+                Assert.That(_boot.Cutscene.RightActorId, Is.EqualTo("eosphoros"));
+                _boot.Cutscene.CompleteCurrentLine(_boot.ActiveDialogue.Current);
+                _boot.AdvanceOrCompleteCutscene();
+            }
+
+            var scene = _boot.Cutscene;
+            var backdrop = scene.Backdrop;
+            Assert.That(scene.ActiveNodeId, Is.EqualTo("s2_1"));
+            Assert.That(scene.RightActorId, Is.EqualTo("boss-morbida"));
+            scene.CompleteCurrentLine(_boot.ActiveDialogue.Current);
+            _boot.AdvanceOrCompleteCutscene();
+            Assert.That(scene.ActiveNodeId, Is.EqualTo("s2_2"));
+            _boot.SetPaused(true);
+            yield return null;
+            Assert.That(scene.GetVisibleText(_boot.ActiveDialogue.Current), Is.Empty);
+            _boot.SetPaused(false);
+            yield return new WaitForSecondsRealtime(.45f);
+            Assert.That(scene.Backdrop, Is.SameAs(backdrop));
+            Assert.That(scene.LeftActorId, Is.EqualTo("wanderer"));
+            Assert.That(scene.RightActorId, Is.EqualTo("boss-morbida"));
+
+            scene.CompleteCurrentLine(_boot.ActiveDialogue.Current);
+            _boot.AdvanceOrCompleteCutscene();
+            Assert.That(_boot.ScreenState, Is.EqualTo(AppScreenState.Playing));
+            Assert.That(scene.Backdrop, Is.Null);
+        }
+
         private void WinCurrentDuel()
         {
             int rounds = 0;

@@ -16,6 +16,20 @@ namespace BTH.Editor
             }
 
             var importer = (TextureImporter)assetImporter;
+            // Các tranh hội thoại dùng UV theo từng nửa tấm, không cần giữ bản sao CPU.
+            if (assetPath.StartsWith("Assets/Resources/Art/Cinematic/"))
+            {
+                importer.textureType = TextureImporterType.Default;
+                importer.npotScale = TextureImporterNPOTScale.None;
+                importer.alphaIsTransparency = true;
+                importer.filterMode = FilterMode.Bilinear;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.isReadable = false;
+                importer.mipmapEnabled = false;
+                importer.textureCompression = TextureImporterCompression.Uncompressed;
+                return;
+            }
+
             if (importer.filterMode == FilterMode.Point &&
                 importer.isReadable &&
                 importer.textureCompression == TextureImporterCompression.Uncompressed &&

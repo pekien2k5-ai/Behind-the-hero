@@ -1,15 +1,13 @@
 using System;
-using System.Collections.Generic;
 using BTH.Content.Dialogues;
 using BTH.Content.Units;
-using BTH.Core.Grid;
 using BTH.Core.Run;
 using UnityEngine;
 
 namespace BTH.Game
 {
-    /// <summary>Dàn cảnh theo từng node truyện, sử dụng sprite, nền, đạo cụ và VFX hiện có.</summary>
-    public sealed class CutsceneController
+    /// <summary>Nhân vật và hội thoại toàn thân trên phông cảnh của từng địa điểm.</summary>
+    public sealed class CutsceneController : IDisposable
     {
         private struct ActorRig
         {
@@ -23,14 +21,14 @@ namespace BTH.Game
         private const float Height = 720f;
         private const float CharactersPerSecond = 48f;
         private readonly DialogueBoxView _box = new DialogueBoxView();
-        private readonly Dictionary<string, Texture2D> _props = new Dictionary<string, Texture2D>();
+        private readonly EncounterBackdrop _stage = new EncounterBackdrop();
         private GUIStyle _actorNameStyle;
         private ActorRig[] _actors = Array.Empty<ActorRig>();
         private string _stageId;
         private bool _isOutro;
         private string _nodeId;
         private DialogueSceneCue _scene;
-        private Texture2D _background;
+        public Texture2D Backdrop => _stage.Scenery;
         private float _elapsed, _nodeElapsed, _fadeElapsed;
         private int _revealedChars;
         private bool _lineComplete;
@@ -43,11 +41,13 @@ namespace BTH.Game
         public UnitAnimState LeftAnimState => _actors.Length > 0 ? _actors[0].Animation : UnitAnimState.Idle;
         public UnitAnimState RightAnimState => _actors.Length > 1 ? _actors[_actors.Length - 1].Animation : UnitAnimState.Idle;
 
+        public void Dispose() => _stage.Dispose();
+
         public void Reset()
         {
             _actors = Array.Empty<ActorRig>();
             _scene = null;
-            _background = null;
+            _stage.Reset();
             _nodeId = null;
             _elapsed = _nodeElapsed = _fadeElapsed = 0f;
             _revealedChars = 0;
@@ -84,8 +84,7 @@ namespace BTH.Game
                 rigs[i] = new ActorRig { Cue = cue, X = start, Animation = AnimationFor(cue.Pose) };
             }
             _actors = rigs;
-            if (_scene == null || _scene.BackgroundResource != next.BackgroundResource)
-                _background = Resources.Load<Texture2D>(next.BackgroundResource);
+            if (changeLocation) _stage.Load(next);
             _scene = next;
             _nodeId = node.Id;
             _nodeElapsed = 0f;
@@ -154,50 +153,33 @@ namespace BTH.Game
             }
         }
 
-        public void DrawEndingBackdrop(MenuModalView theme)
+        public void DrawEndingBackdrop(MenuModalView theme, float viewportWidth = Width)
         {
-            if (_scene != null) DrawScene(474f, DialogueCatalog.Narrator, theme);
+            if (_scene != null) DrawScene(474f, DialogueCatalog.Narrator, theme, viewportWidth);
         }
 
         public void Draw(DialogueRunner runner, IRunKnowledge knowledge, MenuModalView theme,
-            Action onAdvance, Action<int> onChoose, Action onSkip, Action onPause)
+            Action onAdvance, Action<int> onChoose, Action onSkip, Action onPause, float viewportWidth = Width)
         {
             if (runner == null || runner.IsFinished || _scene == null) return;
             var node = runner.Current;
             Rect box = _box.Measure(node, theme);
             float ground = Mathf.Min(474f, box.y - 20f);
-            DrawScene(ground, node.Speaker, theme);
-            if (DrawHeader(node, theme, onSkip, onPause)) return;
+            DrawScene(ground, node.Speaker, theme, viewportWidth);
+            if (DrawHeader(node, theme, onSkip, onPause, viewportWidth)) return;
             _box.Draw(runner, knowledge, theme, ResolveActorName(node.Speaker), GetVisibleText(node),
                 _lineComplete, onAdvance, onChoose);
             if (_fadeElapsed < 0.32f)
-                Fill(new Rect(0, 0, Width, Height), new Color(0.01f, 0.02f, 0.02f, 1f - _fadeElapsed / 0.32f));
+                Fill(new Rect((Width - viewportWidth) * .5f, 0, viewportWidth, Height), new Color(0.01f, 0.02f, 0.02f, 1f - _fadeElapsed / 0.32f));
         }
 
-        private void DrawScene(float ground, string speaker, MenuModalView theme)
+        private void DrawScene(float ground, string speaker, MenuModalView theme, float viewportWidth)
         {
             var inverse = GUI.matrix.inverse;
             Vector3 start = inverse.MultiplyPoint3x4(Vector3.zero);
             Vector3 end = inverse.MultiplyPoint3x4(new Vector3(Screen.width, Screen.height, 0f));
             Fill(new Rect(start.x, start.y, end.x - start.x, end.y - start.y), new Color(0.02f, 0.03f, 0.03f));
-            if (_background != null)
-            {
-                float pan = Mathf.Sin(_elapsed * 0.12f) * 7f;
-                if (_scene.BackgroundResource == "Art/Menu/title_sanctuary")
-                {
-                    // Lấy phần kiến trúc phía trên, dành sân khấu cho nhân vật của đoạn truyện.
-                    GUI.DrawTextureWithTexCoords(new Rect(-16f + pan, -8f, Width + 32f, Height + 16f),
-                        _background, new Rect(0.125f, 0.25f, 0.75f, 0.75f));
-                }
-                else
-                {
-                    float backgroundHeight = (Width + 32f) * _background.height / _background.width;
-                    GUI.DrawTexture(new Rect(-16f + pan, ground + 24f - backgroundHeight,
-                        Width + 32f, backgroundHeight), _background, ScaleMode.StretchToFill);
-                }
-            }
-            Fill(new Rect(0, 0, Width, Height), AtmosphereColor(0.24f));
-            DrawSetDressing(ground);
+            _stage.Draw(ground, viewportWidth, _elapsed);
             DrawParticles(ground);
             bool narration = speaker == DialogueCatalog.Narrator;
             for (int i = 0; i < _actors.Length; i++)
@@ -206,9 +188,9 @@ namespace BTH.Game
             DrawEffect(ground);
         }
 
-        private bool DrawHeader(DialogueNode node, MenuModalView theme, Action onSkip, Action onPause)
+        private bool DrawHeader(DialogueNode node, MenuModalView theme, Action onSkip, Action onPause, float viewportWidth)
         {
-            Fill(new Rect(0, 0, Width, 72f), new Color(0.025f, 0.045f, 0.045f, 0.94f));
+            Fill(new Rect((Width - viewportWidth) * .5f, 0, viewportWidth, 72f), new Color(0.025f, 0.045f, 0.045f, 0.94f));
             theme.Divider(new Rect(24f, 70f, Width - 48f, 1f));
             string chapter = _stageId == "stage-1" ? "HỒI I · LỜI NGUYỀN"
                 : _stageId == "stage-5" ? "HỒI III · ÁNH HÀO QUANG VÀ SỰ THẬT" : "HỒI II · HÀNH TRÌNH THẢO PHẠT";
@@ -225,28 +207,6 @@ namespace BTH.Game
                 return true;
             }
             return false;
-        }
-
-        private void DrawSetDressing(float ground)
-        {
-            // Ghép sàn và đạo cụ từ các tile có sẵn, không ghi lại bất kỳ PNG nào.
-            for (int x = 0; x < 14; x++)
-                DrawSprite(new Rect(x * 96f - 32f, ground - 5f, 96f, 70f),
-                    ArtCatalog.GetTerrainSprite(TerrainId.Floor, _stageId, x, 0), false);
-            for (int i = 0; i < _scene.Props.Length; i++)
-            {
-                string id = _scene.Props[i];
-                if (!_props.TryGetValue(id, out var texture))
-                {
-                    texture = Resources.Load<Texture2D>("Art/Tilesets/" + id);
-                    _props[id] = texture;
-                }
-                if (texture == null) continue;
-                float x = 76f + i * 515f;
-                float size = id.StartsWith("pillar", StringComparison.Ordinal) ? 112f : 68f;
-                GUI.DrawTexture(new Rect(x, ground - size + 6f, size, size), texture, ScaleMode.ScaleToFit);
-            }
-            Fill(new Rect(0, ground + 32f, Width, Height - ground), new Color(0.025f, 0.04f, 0.04f, 0.55f));
         }
 
         private void DrawActor(ActorRig rig, float ground, bool focus, bool speaking, MenuModalView theme)
@@ -274,8 +234,7 @@ namespace BTH.Game
             float bob = rig.Cue.Pose == DialoguePose.Fallen || weary ? 0f : Mathf.Sin(_elapsed * 2.2f) * 2f;
             // Pivot sprite nằm ở 15% chiều cao tính từ đáy canvas.
             Rect rect = new Rect(rig.X - size * 0.5f, ground - height * 0.85f + bob, size, height);
-            Fill(new Rect(rig.X - size * 0.23f, ground - 4f, size * 0.46f, 9f),
-                speaking ? new Color(0.76f, 0.64f, 0.34f, 0.47f) : new Color(0f, 0f, 0f, 0.42f));
+            _stage.DrawShadow(rig.X, ground, size, speaking);
             Color previous = GUI.color;
             if (!focus) GUI.color *= new Color(0.68f, 0.71f, 0.71f, 1f);
             DrawSprite(rect, frames[index], rig.Cue.FacingLeft);
